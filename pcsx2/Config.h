@@ -1361,6 +1361,7 @@ struct Pcsx2Config
 		EnablePINE : 1, // enables inter-process communication
 		EnableWideScreenPatches : 1,
 		EnableNoInterlacingPatches : 1,
+		Enable60FpsPatches : 1, // ArnaSX2: auto-enable 50/60 FPS patches from the patch database
 		EnableFastBoot : 1,
 		EnableFastBootFastForward : 1,
 		EnableThreadPinning : 1,

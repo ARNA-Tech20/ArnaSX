@@ -2746,7 +2746,7 @@ void FullscreenUI::DrawEmulationSettingsPage()
 	}
 
 	DrawToggleSetting(bsi, FSUI_ICONSTR(ICON_FA_COMPACT_DISC, "Enable CDVD Precaching"), FSUI_CSTR("Loads the disc image into RAM before starting the virtual machine."),
-		"EmuCore", "CdvdPrecache", false);
+		"EmuCore", "CdvdPrecache", true);
 
 	if (IsEditingGameSettings(bsi))
 	{
@@ -3181,6 +3181,9 @@ void FullscreenUI::DrawGraphicsSettingsPage(SettingsInterface* bsi, bool show_ad
 		DrawToggleSetting(bsi, FSUI_ICONSTR(ICON_FA_TV, "Apply No-Interlacing Patches"),
 			FSUI_CSTR("Automatically loads and applies no-interlacing patches on game start. Can cause issues."), "EmuCore", "EnableNoInterlacingPatches", false);
 	}
+	DrawToggleSetting(bsi, FSUI_ICONSTR(ICON_FA_GAUGE_HIGH, "Apply 50/60 FPS Patches"),
+		FSUI_CSTR("Automatically enables every 50/60 FPS patch available for the game. Not every game has one, and some may run too fast in places."),
+		"EmuCore", "Enable60FpsPatches", true);
 
 	DrawIntListSetting(bsi, FSUI_ICONSTR(ICON_FA_TABLE_CELLS, "Bilinear Filtering"), FSUI_CSTR("Smooths out the image when upscaling the console to the screen."),
 		"EmuCore/GS", "linear_present_mode", static_cast<int>(GSPostBilinearMode::BilinearSharp), s_bilinear_present_options,

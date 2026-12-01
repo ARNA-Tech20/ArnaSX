@@ -50,7 +50,7 @@ jobs:
     name: ${{ inputs.jobName }}
     runs-on: ${{ inputs.os }}
     # Set some sort of timeout in the event of run-away builds.  We are limited on concurrent jobs so, get rid of them.
-    timeout-minutes: 30
+    timeout-minutes: 120
     env:
       POWERSHELL_TELEMETRY_OPTOUT: 1
 
@@ -132,6 +132,18 @@ jobs:
           REM We can use Segoe UI Emoji so we don't need to bundle this
           del bin\resources\fonts\Twemoji*
 
+      - name: Rename executable to ArnaSX2
+        shell: pwsh
+        run: |
+          Get-ChildItem -Path ./bin -Filter "pcsx2-qt*.exe" | ForEach-Object {
+            $new = $_.Name -replace '^pcsx2-qt', 'ArnaSX2'
+            Rename-Item -Path $_.FullName -NewName $new
+            Write-Host "Renamed $($_.Name) -> $new"
+          }
+          # Portable mode: settings, BIOS and memory cards live next to the .exe (handy on a USB/SD drive).
+          New-Item -ItemType File -Force -Path ./bin/portable.txt | Out-Null
+          Get-ChildItem -Path ./bin -Filter "*.exe" | Select-Object Name
+
       - name: Run Tests
         if: inputs.configuration == 'CMake'
         shell: cmd
@@ -153,28 +165,3 @@ jobs:
             !./bin/**/*.ipdb
             !./bin/**/*.pdb
             !./bin/**/*.lib
-
-      - name: Install the Breakpad Symbol Generator
-        uses: baptiste0928/cargo-install@8195d4f734a149db85385bb4102b42efcd373759
-        with:
-          crate: dump_syms
-
-      - name: Generate Breakpad Symbols # Also flatten pdbs to a 'symbols' directory for upload-artifact
-        shell: pwsh
-        run: |
-          mkdir -Force symbols
-          Get-ChildItem -Path ./bin -Recurse -File | Where-Object {
-            ($_.Extension -eq ".exe" -or $_.Extension -eq ".pdb") -and ($_.Name -notmatch "updater")
-          } | ForEach-Object {
-            & dump_syms $_.FullName >> symbols/pcsx2-qt.bpsym
-          }
-          Get-ChildItem -Path ./bin -Recurse -Filter "*.pdb" | ForEach-Object {
-            Copy-Item $_.FullName -Destination symbols/
-          }
-
-      - name: Upload artifact - with symbols
-        uses: actions/upload-artifact@v7
-        with:
-          name: ${{ steps.artifact-metadata.outputs.artifact-name }}-symbols
-          path: |
-            ./symbols

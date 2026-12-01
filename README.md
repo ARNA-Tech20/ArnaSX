@@ -1,3 +1,33 @@
+# ArnaSX2
+
+**ArnaSX2** ialah versi PCSX2 (emulator PlayStation 2) oleh Ricky Azwan ([ARNA-Tech20](https://github.com/ARNA-Tech20)).
+
+## Apa yang berbeza dari PCSX2
+
+| Ciri | PCSX2 asal | ArnaSX2 |
+|---|---|---|
+| Main dari SD card / USB / HDD lambat | Cakera dibaca dari storan semasa main (boleh tersekat) | Seluruh cakera dimuat ke RAM bila game dibuka (CDVD Precache hidup secara lalai) |
+| Patch 50/60 FPS | Perlu hidupkan satu-satu untuk setiap game | Diaktifkan automatik untuk setiap game yang ada patch (~950 game) |
+| Tetapan & BIOS | Disimpan dalam Documents\PCSX2 | Mod portable: disimpan bersebelahan `ArnaSX2.exe` |
+| Rupa | Tema Dark Fusion Blue | Tema **ArnaSX2 Night** (indigo + amber) |
+| Auto-updater | Ke PCSX2 rasmi | Dimatikan (versi baharu di halaman Releases repo ini) |
+
+Suis baharu: **Settings → Graphics → Display → Apply 50/60 FPS Patches**. Patch individu boleh dimatikan di tab **Patches** setiap game.
+
+> Nota: tidak semua game PS2 ada patch 60 FPS. Game tanpa patch berjalan pada framerate asalnya.
+
+## Muat turun
+
+Pergi ke [Releases](https://github.com/ARNA-Tech20/ArnaSX2/releases/latest) dan muat turun `ArnaSX2-windows-x64.zip`. Perlukan Windows 10/11 64-bit dan CPU dengan AVX2.
+
+BIOS PS2 dan game **tidak** disertakan. Gunakan BIOS yang anda dump sendiri dari konsol PS2 anda.
+
+## Lesen
+
+ArnaSX2 berasaskan [PCSX2](https://github.com/PCSX2/pcsx2) dan diedarkan di bawah lesen GPL-3.0 yang sama. Semua kredit emulator teras kepada PCSX2 Dev Team.
+
+---
+
 # PCSX2
 
 ![Windows Build Status](https://img.shields.io/github/actions/workflow/status/PCSX2/pcsx2/windows_build_matrix.yml?label=%F0%9F%96%A5%EF%B8%8F%20Windows%20Builds)

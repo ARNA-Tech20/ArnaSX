@@ -37,7 +37,7 @@ const char* QtHost::GetDefaultThemeName()
 #ifdef __APPLE__
 	return "";
 #else
-	return "darkfusionblue";
+	return "ArnaNight";
 #endif
 }
 
@@ -605,6 +605,55 @@ void QtHost::SetStyleFromSettings()
 
 		qApp->setPalette(emeraldPalette);
 		qApp->setStyleSheet(QString());
+		SetColorScheme(Qt::ColorScheme::Dark);
+	}
+	else if (theme == "ArnaNight")
+	{
+		// ArnaSX2 signature theme: deep midnight indigo with a warm amber accent.
+		qApp->setStyle(QStyleFactory::create("Fusion"));
+
+		const QColor midnight(20, 22, 34);
+		const QColor ink(12, 13, 21);
+		const QColor panel(31, 34, 52);
+		const QColor mist(236, 239, 244);
+		const QColor dim(118, 124, 148);
+		const QColor amber(245, 165, 36);
+		const QColor amberSoft(255, 200, 96);
+
+		QPalette arnaPalette;
+		arnaPalette.setColor(QPalette::Window, midnight);
+		arnaPalette.setColor(QPalette::WindowText, mist);
+		arnaPalette.setColor(QPalette::Base, ink);
+		arnaPalette.setColor(QPalette::AlternateBase, panel);
+		arnaPalette.setColor(QPalette::ToolTipBase, panel);
+		arnaPalette.setColor(QPalette::ToolTipText, mist);
+		arnaPalette.setColor(QPalette::Text, mist);
+		arnaPalette.setColor(QPalette::Button, panel);
+		arnaPalette.setColor(QPalette::ButtonText, mist);
+		arnaPalette.setColor(QPalette::BrightText, amberSoft);
+		arnaPalette.setColor(QPalette::Link, amberSoft);
+		arnaPalette.setColor(QPalette::Highlight, amber);
+		arnaPalette.setColor(QPalette::HighlightedText, ink);
+		arnaPalette.setColor(QPalette::PlaceholderText, dim);
+
+		arnaPalette.setColor(QPalette::Active, QPalette::Button, panel);
+		arnaPalette.setColor(QPalette::Disabled, QPalette::ButtonText, dim);
+		arnaPalette.setColor(QPalette::Disabled, QPalette::WindowText, dim);
+		arnaPalette.setColor(QPalette::Disabled, QPalette::Text, dim);
+		arnaPalette.setColor(QPalette::Disabled, QPalette::Light, panel);
+
+		qApp->setPalette(arnaPalette);
+		qApp->setStyleSheet(QStringLiteral(
+			"QToolBar { background: #0c0d15; border-bottom: 2px solid #f5a524; spacing: 4px; }"
+			"QToolButton:hover { background: #2a2e46; border-radius: 6px; }"
+			"QToolButton:checked { background: #3a3220; border-radius: 6px; }"
+			"QStatusBar { background: #0c0d15; color: #9aa0b8; border-top: 1px solid #2a2e46; }"
+			"QPushButton { border: 1px solid #2f3350; border-radius: 6px; padding: 4px 12px; }"
+			"QPushButton:hover { border-color: #f5a524; }"
+			"QPushButton:default { border: 1px solid #f5a524; }"
+			"QTabBar::tab:selected { border-bottom: 2px solid #f5a524; }"
+			"QHeaderView::section { background: #1f2234; color: #ffc860; border: none; padding: 4px; }"
+			"QCheckBox::indicator:checked { background: #f5a524; border: 1px solid #f5a524; border-radius: 3px; }"));
 		SetColorScheme(Qt::ColorScheme::Dark);
 	}
 	else if (theme == "Custom")

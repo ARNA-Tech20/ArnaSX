@@ -23,6 +23,7 @@
 #include "fmt/format.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cstring>
 #include <span>
 #include <sstream>
@@ -97,6 +98,7 @@ namespace Patch
 	static bool PatchStringHasUnlabelledPatch(const std::string& pnach_data);
 	static void ExtractPatchInfo(std::vector<PatchInfo>* dst, const std::string& pnach_data, u32* num_unlabelled_patches);
 	static void ReloadEnabledLists();
+	static bool IsFramerateUnlockPatchName(const std::string_view name);
 	static u32 EnablePatches(const std::vector<PatchGroup>* patches, const std::vector<std::string>& enable_list, const std::vector<std::string>* enable_immediately_list);
 
 	template <typename EEMemory, typename IOPMemory>
@@ -611,6 +613,21 @@ void Patch::ReloadEnabledLists()
 		}
 	}
 
+	// ArnaSX2: auto-enable every 50/60 FPS patch available for this disc.
+	if (EmuConfig.Enable60FpsPatches)
+	{
+		for (const PatchGroup& group : s_game_patches)
+		{
+			if (!IsFramerateUnlockPatchName(group.name))
+				continue;
+			if (std::none_of(s_enabled_patches.begin(), s_enabled_patches.end(),
+					[&group](const std::string& it) { return (it == group.name); }))
+			{
+				s_enabled_patches.emplace_back(group.name);
+			}
+		}
+	}
+
 	for (auto it = s_enabled_patches.begin(); it != s_enabled_patches.end();)
 	{
 		if (std::find(disabled_patches.begin(), disabled_patches.end(), *it) != disabled_patches.end())
@@ -754,6 +771,10 @@ void Patch::ReloadPatches(const std::string& serial, u32 crc, bool reload_files,
 					Console.WriteLn(Color_Green, fmt::format("Found {} cheats in {}.", patch_count, filename));
 			});
 	}
+
+	// ArnaSX2: the 50/60 FPS auto-enable list depends on which patches this disc has.
+	if (reload_files && EmuConfig.Enable60FpsPatches)
+		reload_enabled_list = true;
 
 	UpdateActivePatches(reload_enabled_list, verbose, verbose_if_changed, false);
 }
@@ -1181,9 +1202,32 @@ u32 Patch::GetAllActivePatchesCount()
 	return s_gamedb_counts + s_patches_counts + s_cheats_counts;
 }
 
+bool Patch::IsFramerateUnlockPatchName(const std::string_view name)
+{
+	// Matches the naming used in the PCSX2 patch database, e.g. "60 FPS", "50/60 FPS",
+	// "60FPS Hack", "Co-op 60FPS", "60 FPS Menus". Skips slow-motion / 30 FPS / FPS counter patches.
+	std::string lower(name);
+	std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+
+	if (lower.find("slow") != std::string::npos || lower.find("30 fps") != std::string::npos ||
+		lower.find("30fps") != std::string::npos || lower.find("display") != std::string::npos ||
+		lower.find("counter") != std::string::npos)
+	{
+		return false;
+	}
+
+	for (const char* token : {"60 fps", "60fps", "50 fps", "50fps", "50/60 fps"})
+	{
+		if (lower.find(token) != std::string::npos)
+			return true;
+	}
+	return false;
+}
+
 bool Patch::IsGloballyToggleablePatch(const PatchInfo& patch_info)
 {
-	return patch_info.name == WS_PATCH_NAME || patch_info.name == NI_PATCH_NAME;
+	return patch_info.name == WS_PATCH_NAME || patch_info.name == NI_PATCH_NAME ||
+		   IsFramerateUnlockPatchName(patch_info.name);
 }
 
 void Patch::ApplyDynamicPatches(u32 pc)

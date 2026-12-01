@@ -34,15 +34,19 @@ jobs:
         with:
           pattern: ArnaSX2-windows-x64-avx2*
           path: dl
+          merge-multiple: true
 
       - name: Package zip
         run: |
           set -e
-          SRC=$(find dl -mindepth 1 -maxdepth 1 -type d | head -n1)
+          # The artifact holds the contents of bin/ (exe at its root). Locate the folder with the exe.
+          EXE=$(find dl -maxdepth 3 -iname 'ArnaSX2*.exe' | head -n1)
+          if [ -z "$EXE" ]; then echo "ArnaSX2 exe not found"; find dl -maxdepth 2; exit 1; fi
+          SRC=$(dirname "$EXE")
+          echo "Using $SRC ($EXE)"
           mkdir -p out/ArnaSX2
           cp -r "$SRC"/. out/ArnaSX2/
-          ls out/ArnaSX2 | head -50
-          test -f out/ArnaSX2/ArnaSX2.exe || ls out/ArnaSX2/*.exe
+          ls out/ArnaSX2
           cd out && zip -qr ../ArnaSX2-windows-x64.zip ArnaSX2
           cd .. && ls -lh ArnaSX2-windows-x64.zip
 

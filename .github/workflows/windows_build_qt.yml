@@ -162,7 +162,8 @@ jobs:
         shell: pwsh
         run: |
           Get-ChildItem -Path ./bin -Filter "pcsx2-qt*.exe" | ForEach-Object {
-            $new = $_.Name -replace '^pcsx2-qt', 'ArnaSX2'
+            # One emulator exe per build: always ArnaSX2.exe (the zip name says AVX2 or SSE4).
+            $new = 'ArnaSX2.exe'
             Rename-Item -Path $_.FullName -NewName $new
             Write-Host "Renamed $($_.Name) -> $new"
           }

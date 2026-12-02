@@ -178,6 +178,7 @@
     <ClCompile Include="Tools\PlayStatsDialog.cpp" />
     <ClCompile Include="Tools\ArnaUpdater.cpp" />
     <ClCompile Include="Tools\SaveSyncDialog.cpp" />
+    <ClCompile Include="Tools\LibraryCleanupDialog.cpp" />
     <ClCompile Include="PS1\PS1Window.cpp" />
     <ClCompile Include="AboutDialog.cpp" />
     <ClCompile Include="AutoUpdaterDialog.cpp" />

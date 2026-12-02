@@ -15,6 +15,7 @@
 #include "Tools/PlayStatsDialog.h"
 #include "Tools/ArnaUpdater.h"
 #include "Tools/SaveSyncDialog.h"
+#include "Tools/LibraryCleanupDialog.h"
 #include "PS1/PS1Window.h"
 #include "QtHost.h"
 #include "QtUtils.h"
@@ -59,7 +60,9 @@
 #include "common/Path.h"
 #include "common/StringUtil.h"
 
+#include <atomic>
 #include <regex>
+#include <thread>
 
 #include <QtCore/QDateTime>
 #include <QtCore/QDir>
@@ -643,6 +646,16 @@ void MainWindow::connectSignals()
 	SettingWidgetBinder::BindWidgetToBoolSetting(nullptr, m_ui.actionInputRecControllerLogs, "Logging", "EnableControllerLogs", false);
 	connect(m_ui.actionInputRecOpenViewer, &QAction::triggered, this, &MainWindow::onInputRecOpenViewer);
 	// ArnaSX2: import saves downloaded from the internet into a memory card.
+	connect(m_ui.actionLibraryCleanup, &QAction::triggered, this, [this]() {
+		LibraryCleanupDialog::Show(this, []() { g_main_window->refreshGameList(false, false); });
+	});
+	m_ui.actionAutoCovers->setChecked(Host::GetBaseBoolSettingValue("ArnaSX2", "AutoCovers", true));
+	connect(m_ui.actionAutoCovers, &QAction::toggled, this, [this](bool on) {
+		Host::SetBaseBoolSettingValue("ArnaSX2", "AutoCovers", on);
+		Host::CommitBaseSettingChanges();
+		if (on)
+			autoDownloadCovers();
+	});
 	connect(m_ui.actionSaveSync, &QAction::triggered, this, [this]() { SaveSyncDialog::Show(this); });
 	connect(m_ui.actionPlayStats, &QAction::triggered, this, [this]() { PlayStatsDialog::Show(this); });
 	connect(m_ui.actionImportPs2Save, &QAction::triggered, this, [this]() { SaveImportAction::Run(this); });
@@ -1851,6 +1864,39 @@ void MainWindow::onGameListRefreshComplete()
 {
 	m_ui.statusBar->clearMessage();
 	clearProgressBar();
+	autoDownloadCovers();
+}
+
+void MainWindow::autoDownloadCovers()
+{
+	// ArnaSX2: fetch missing cover art in the background (the same community cover sets the Android
+	// build uses, by serial). Once per session, and again whenever the library grows.
+	if (!Host::GetBaseBoolSettingValue("ArnaSX2", "AutoCovers", true))
+		return;
+	static std::atomic<bool> s_running{false};
+	static u32 s_last_count = 0;
+	const u32 count = GameList::GetEntryCount();
+	if (count == 0 || count <= s_last_count || s_running.exchange(true))
+		return;
+	s_last_count = count;
+
+	std::thread([this]() {
+		const std::vector<std::string> templates = {
+			"https://raw.githubusercontent.com/xlenore/ps2-covers/main/covers/default/${serial}.jpg",
+			"https://raw.githubusercontent.com/xlenore/psx-covers/main/covers/default/${serial}.jpg",
+		};
+		std::atomic<int> saved{0};
+		GameList::DownloadCovers(templates, true, nullptr, [&saved](const GameList::Entry*, std::string) { saved++; });
+		s_running = false;
+		if (saved.load() > 0)
+		{
+			const int n = saved.load();
+			QtHost::RunOnUIThread([this, n]() {
+				m_game_list_widget->refreshGridCovers();
+				m_ui.statusBar->showMessage(tr("Downloaded %n cover(s).", "", n), 5000);
+			});
+		}
+	}).detach();
 }
 
 void MainWindow::onGameListSelectionChanged()

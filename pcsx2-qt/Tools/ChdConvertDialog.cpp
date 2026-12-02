@@ -131,6 +131,17 @@ void ChdConvertDialog::addFiles()
 		m_status->setText(tr("%n file(s) ready to convert.", "", m_files->count()));
 }
 
+void ChdConvertDialog::addPaths(const QStringList& files)
+{
+	for (const QString& file : files)
+	{
+		if (m_files->findItems(QDir::toNativeSeparators(file), Qt::MatchExactly).isEmpty())
+			m_files->addItem(QDir::toNativeSeparators(file));
+	}
+	if (!m_process)
+		m_status->setText(tr("%n file(s) ready to convert.", "", m_files->count()));
+}
+
 void ChdConvertDialog::removeSelected()
 {
 	if (m_process)

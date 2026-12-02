@@ -58,6 +58,8 @@ target_sources(pcsx2-qt PRIVATE
 	Tools/ArnaUpdater.h
 	Tools/SaveSyncDialog.cpp
 	Tools/SaveSyncDialog.h
+	Tools/LibraryCleanupDialog.cpp
+	Tools/LibraryCleanupDialog.h
 	PS1/PS1Window.cpp
 	PS1/PS1Window.h
 	GameList/GameHeroWidget.h

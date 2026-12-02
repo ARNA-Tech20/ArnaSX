@@ -94,6 +94,8 @@ public:
 	void rebuildToolbar();
 	void connectVMThreadSignals(EmuThread* thread);
 	void startupUpdateCheck();
+	/// ArnaSX2: download missing covers in the background.
+	void autoDownloadCovers();
 	void resetSettings(bool ui);
 	void quit();
 

@@ -210,6 +210,8 @@
     <addaction name="actionImportPs2Save"/>
     <addaction name="actionPlayStats"/>
     <addaction name="actionSaveSync"/>
+    <addaction name="actionLibraryCleanup"/>
+    <addaction name="actionAutoCovers"/>
     <addaction name="actionControllerTester"/>
     <addaction name="actionToggleSoftwareRendering"/>
     <addaction name="separator"/>
@@ -1102,6 +1104,22 @@
    </property>
    <property name="text">
     <string>Convert ISO/CUE to &amp;CHD...</string>
+   </property>
+  </action>
+  <action name="actionLibraryCleanup">
+   <property name="icon">
+    <iconset theme="list-check"/>
+   </property>
+   <property name="text">
+    <string>&amp;Clean Up Library...</string>
+   </property>
+  </action>
+  <action name="actionAutoCovers">
+   <property name="checkable">
+    <bool>true</bool>
+   </property>
+   <property name="text">
+    <string>Download Covers &amp;Automatically</string>
    </property>
   </action>
   <action name="actionSaveSync">

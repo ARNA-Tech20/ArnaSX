@@ -27,6 +27,9 @@ public:
 	/// Path to chdman next to the executable, or empty if it is not bundled.
 	static QString chdmanPath();
 
+	/// Queues files picked elsewhere (Library Cleanup).
+	void addPaths(const QStringList& files);
+
 Q_SIGNALS:
 	/// Emitted after at least one file converted, so the game list can rescan.
 	void conversionsFinished();

@@ -1,0 +1,82 @@
+name: 🔄 Sync from upstream PCSX2
+
+# ArnaSX2: pulls new PCSX2 commits into this repo every week. The upstream diff since the last
+# synced commit is applied with a 3-way merge; .github/ is never touched, so ArnaSX2's own workflows stay.
+# On a clean merge it commits, pushes and starts a new build. On a conflict it stops and lists the files
+# that need a manual merge; nothing is pushed.
+on:
+  schedule:
+    - cron: "17 19 * * 5"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: upstream-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
+      - name: Fetch upstream
+        id: fetch
+        run: |
+          set -euo pipefail
+          source .github/arnasx2-upstream.env
+          echo "Upstream: $UPSTREAM_REPO ($UPSTREAM_BRANCH), last synced $UPSTREAM_BASE"
+          git remote add upstream "https://github.com/$UPSTREAM_REPO.git"
+          git fetch --no-tags --depth=1 upstream "$UPSTREAM_BRANCH"
+          git fetch --no-tags --depth=1 upstream "$UPSTREAM_BASE"
+          NEW=$(git rev-parse "refs/remotes/upstream/$UPSTREAM_BRANCH")
+          echo "base=$UPSTREAM_BASE" >> "$GITHUB_OUTPUT"
+          echo "new=$NEW" >> "$GITHUB_OUTPUT"
+          if [ "$NEW" = "$UPSTREAM_BASE" ]; then
+            echo "Already up to date with $UPSTREAM_REPO." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Apply upstream changes (3-way)
+        if: steps.fetch.outputs.changed == 'true'
+        run: |
+          set -uo pipefail
+          BASE=${{ steps.fetch.outputs.base }}
+          NEW=${{ steps.fetch.outputs.new }}
+          git config user.name "ArnaSX2 Sync Bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git diff --binary "$BASE" "$NEW" -- . ':(exclude).github' > /tmp/upstream.patch
+          echo "Upstream patch: $(wc -l < /tmp/upstream.patch) lines, $(git diff --name-only "$BASE" "$NEW" -- . ':(exclude).github' | wc -l) files"
+          if [ ! -s /tmp/upstream.patch ]; then
+            echo "Only .github changed upstream; recording the new base." | tee -a "$GITHUB_STEP_SUMMARY"
+          elif ! git apply --3way --index --whitespace=nowarn /tmp/upstream.patch; then
+            {
+              echo "## ⚠️ Upstream sync needs a manual merge"
+              echo
+              echo "Upstream range: \`$BASE..$NEW\`. Nothing was pushed. Files with conflicts:"
+              echo
+              git diff --name-only --diff-filter=U | sed 's/^/- /'
+              echo
+              echo "Ask Claude (or merge by hand) to resolve these, then update UPSTREAM_BASE in .github/arnasx2-upstream.env."
+            } | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          sed -i "s/^UPSTREAM_BASE=.*/UPSTREAM_BASE=$NEW/" .github/arnasx2-upstream.env
+          git add -A
+          git commit -q -m "Sync upstream PCSX2 ${NEW:0:9}" -m "Upstream range: $BASE..$NEW (applied by the weekly sync workflow)."
+          git push origin HEAD:${{ github.ref_name }}
+          echo "Synced PCSX2 up to $NEW." | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Start a new build
+        if: steps.fetch.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run windows_build_matrix.yml --ref ${{ github.ref_name }}

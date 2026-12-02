@@ -1,0 +1,68 @@
+name: 🎮 Game report
+description: A game that is slow, glitchy, crashes, or whose 60 FPS patch misbehaves in ArnaSX2 (PC (Windows)).
+title: "[Game] "
+labels: ["game-report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        One game per report. Use your own BIOS and game dumps only; never attach or link BIOS or game files.
+  - type: input
+    id: game
+    attributes:
+      label: Game title and serial
+      description: The serial is shown in the library (for example SLUS-20312).
+      placeholder: Final Fantasy X (SLUS-20312)
+    validations:
+      required: true
+  - type: dropdown
+    id: problem
+    attributes:
+      label: What is wrong?
+      multiple: true
+      options:
+        - Slow / low FPS
+        - Audio stutter
+        - Graphics glitches
+        - Crash or freeze
+        - 50/60 FPS patch causes problems
+        - Controls / input
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: Where in the game it happens, and how often. A screenshot or short video helps.
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device
+      description: PC CPU + GPU, or phone/tablet model.
+      placeholder: Galaxy Tab S6 (Snapdragon 855, 6 GB)  /  Ryzen 5 5600 + RTX 3060
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: ArnaSX2 version and renderer
+      description: From About; renderer from Settings > Graphics.
+      placeholder: 1.0.3, Vulkan
+    validations:
+      required: true
+  - type: dropdown
+    id: fps_patch
+    attributes:
+      label: Is "50/60 FPS Patches" on?
+      options:
+        - "Yes"
+        - "No"
+        - Not sure
+  - type: input
+    id: format
+    attributes:
+      label: Game file format and where it is stored
+      placeholder: CHD on SD card  /  ISO on internal storage

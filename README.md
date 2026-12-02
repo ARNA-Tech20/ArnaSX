@@ -1,30 +1,37 @@
+<p align="center"><img src="branding/arnasx2_logo.png" alt="ArnaSX2" width="420"></p>
+
 # ArnaSX2
 
-**ArnaSX2** ialah versi PCSX2 (emulator PlayStation 2) oleh Ricky Azwan ([ARNA-Tech20](https://github.com/ARNA-Tech20)).
+**ArnaSX2** ialah versi PCSX2 (emulator PlayStation 2) oleh Ricky Azwan ([ARNA-Tech20](https://github.com/ARNA-Tech20)). Versi Android: [ArnaSX2-Android](https://github.com/ARNA-Tech20/ArnaSX2-Android).
 
 ## Apa yang berbeza dari PCSX2
 
 | Ciri | PCSX2 asal | ArnaSX2 |
 |---|---|---|
-| Main dari SD card / USB / HDD lambat | Cakera dibaca dari storan semasa main (boleh tersekat) | Seluruh cakera dimuat ke RAM bila game dibuka (CDVD Precache hidup secara lalai) |
-| Patch 50/60 FPS | Perlu hidupkan satu-satu untuk setiap game | Diaktifkan automatik untuk setiap game yang ada patch (~950 game) |
-| Tetapan & BIOS | Disimpan dalam Documents\PCSX2 | Mod portable: disimpan bersebelahan `ArnaSX2.exe` |
-| Rupa | Tema Dark Fusion Blue | Tema **ArnaSX2 Night** (indigo + amber) |
-| Auto-updater | Ke PCSX2 rasmi | Dimatikan (versi baharu di halaman Releases repo ini) |
-
-Suis baharu: **Settings → Graphics → Display → Apply 50/60 FPS Patches**. Patch individu boleh dimatikan di tab **Patches** setiap game.
-
-> Nota: tidak semua game PS2 ada patch 60 FPS. Game tanpa patch berjalan pada framerate asalnya.
+| Rupa | Senarai/grid biasa | UI moden ala Lichii: panel "spotlight" (cover kabur, tajuk besar, butang **Play**), font Lexend, menu & butang bulat, tema **ArnaSX2 Night** |
+| Main dari SD card / USB / HDD | Cakera dibaca dari storan semasa main | Seluruh cakera dimuat ke RAM bila game dibuka |
+| Patch 50/60 FPS | Hidupkan satu-satu | Automatik untuk ~950 game (Settings → Graphics → Display) |
+| Tukar ISO ke CHD | Perlu alat luar | **Tools → Convert ISO/CUE to CHD...** (chdman dari MAME disertakan) |
+| Fix per-game | GameDB rasmi sahaja | + `ArnaSX2GameFixes.yaml` untuk fix khas ArnaSX2 |
+| PC lama | – | Dua build: AVX2 (laju) dan SSE4 (PC lama) |
+| Kemas kini dari PCSX2 | – | Sync automatik mingguan dari PCSX2, kemudian build baharu |
+| Tetapan & BIOS | Documents\PCSX2 | Mod portable: bersebelahan `ArnaSX2.exe` |
 
 ## Muat turun
 
-Pergi ke [Releases](https://github.com/ARNA-Tech20/ArnaSX2/releases/latest) dan muat turun `ArnaSX2-windows-x64.zip`. Perlukan Windows 10/11 64-bit dan CPU dengan AVX2.
+[Releases](https://github.com/ARNA-Tech20/ArnaSX2/releases/latest):
+- `ArnaSX2-windows-x64.zip` untuk kebanyakan PC (CPU dengan AVX2, sejak ~2013)
+- `ArnaSX2-windows-x64-sse4.zip` untuk PC lama tanpa AVX2
 
-BIOS PS2 dan game **tidak** disertakan. Gunakan BIOS yang anda dump sendiri dari konsol PS2 anda.
+BIOS PS2 dan game **tidak** disertakan. Gunakan BIOS yang anda dump sendiri.
+
+## Lapor game bermasalah
+
+Guna borang **🎮 Game report** di tab Issues. Fix yang diuji akan dimasukkan ke `bin/resources/ArnaSX2GameFixes.yaml`.
 
 ## Lesen
 
-ArnaSX2 berasaskan [PCSX2](https://github.com/PCSX2/pcsx2) dan diedarkan di bawah lesen GPL-3.0 yang sama. Semua kredit emulator teras kepada PCSX2 Dev Team.
+Berasaskan [PCSX2](https://github.com/PCSX2/pcsx2), GPL-3.0. Font Lexend: SIL OFL 1.1. chdman: MAME (GPL-2.0+/BSD-3-Clause). Projek ini tidak menghantar perubahan ke PCSX2 upstream.
 
 ---
 

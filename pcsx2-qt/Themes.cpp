@@ -9,6 +9,8 @@
 #include "common/Path.h"
 
 #include <QtCore/QFile>
+#include <QtGui/QFont>
+#include <QtGui/QFontDatabase>
 #include <QtGui/QPalette>
 #include <QtGui/QPixmapCache>
 #include <QtGui/QStyleHints>
@@ -16,11 +18,134 @@
 #include <QtWidgets/QStyle>
 #include <QtWidgets/QStyleFactory>
 
+#include <algorithm>
+
 namespace QtHost
 {
 	static void SetStyleFromSettings();
 	static void SetColorScheme(Qt::ColorScheme color_scheme);
 } // namespace QtHost
+
+
+namespace
+{
+	// ArnaSX2: Lexend (SIL OFL 1.1, bundled in resources/fonts) gives the UI its Lichii-like feel.
+	bool LoadArnaFonts()
+	{
+		static int s_state = -1; // -1 = not tried, 0 = failed, 1 = loaded
+		if (s_state >= 0)
+			return s_state == 1;
+
+		s_state = 0;
+		for (const char* face : {"Lexend-Regular", "Lexend-Medium", "Lexend-SemiBold", "Lexend-Bold"})
+		{
+			const QString path = QStringLiteral("%1/fonts/%2.ttf").arg(QtHost::GetResourcesBasePath()).arg(QLatin1String(face));
+			if (QFontDatabase::addApplicationFont(path) >= 0)
+				s_state = 1;
+		}
+		return s_state == 1;
+	}
+
+	// Lichii-inspired stylesheet in ArnaSX2 colours: midnight indigo surfaces, amber accent, pill buttons,
+	// 16px rounded menus, thin scrollbars. Needs proper testing across every settings page.
+	const char* ARNA_NIGHT_QSS = R"QSS(
+QWidget { outline: 0; }
+QToolTip { color: #ECEFF4; background: #1F2234; border: 1px solid #2F3350; border-radius: 10px; padding: 6px 10px; }
+
+QMainWindow::separator { background: #1F2234; width: 1px; height: 1px; }
+
+QMenuBar { background: #0C0D15; border-bottom: 1px solid #1F2234; padding: 4px 12px; }
+QMenuBar::item { background: transparent; padding: 6px 12px; margin: 0 2px; border-radius: 9px; }
+QMenuBar::item:selected, QMenuBar::item:pressed { background: #1F2234; }
+
+QMenu { background: #161827; border: 1px solid #2F3350; border-radius: 16px; padding: 6px; }
+QMenu::item { min-height: 32px; padding: 0 22px 0 14px; border-radius: 10px; }
+QMenu::item:selected { background: #2A2E46; color: #FFFFFF; }
+QMenu::item:disabled { color: #5C6280; }
+QMenu::separator { height: 1px; background: #2A2E46; margin: 5px 10px; }
+QMenu::icon { padding-left: 10px; }
+
+QToolBar { background: #0C0D15; border: none; border-bottom: 1px solid #1F2234; padding: 6px 10px; spacing: 6px; }
+QToolBar::separator { background: #2A2E46; width: 1px; margin: 6px 6px; }
+QToolButton { border: 1px solid transparent; border-radius: 10px; padding: 5px 8px; }
+QToolButton:hover { background: #1F2234; }
+QToolButton:pressed { background: #2A2E46; }
+QToolButton:checked { background: #2E2818; border-color: #5A4418; color: #FFC860; }
+
+QStatusBar { background: #0C0D15; color: #8C93B8; border-top: 1px solid #1F2234; }
+QStatusBar::item { border: none; }
+
+QPushButton { background: #1F2234; border: 1px solid #2F3350; border-radius: 17px; padding: 7px 18px; min-height: 20px; }
+QPushButton:hover { background: #262A40; border-color: #F5A524; }
+QPushButton:pressed { background: #2E3250; }
+QPushButton:default { background: #F5A524; color: #12131C; border-color: #F5A524; font-weight: 600; }
+QPushButton:default:hover { background: #FFB840; }
+QPushButton:disabled { color: #5C6280; border-color: #23263A; background: #181A28; }
+
+QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox, QPlainTextEdit, QTextEdit {
+    background: #10111B; border: 1px solid #2F3350; border-radius: 10px; padding: 5px 10px;
+    selection-background-color: #F5A524; selection-color: #12131C;
+}
+QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QComboBox:focus, QPlainTextEdit:focus, QTextEdit:focus { border-color: #F5A524; }
+QComboBox::drop-down { border: none; width: 26px; }
+QComboBox QAbstractItemView { background: #161827; border: 1px solid #2F3350; border-radius: 10px; padding: 4px; selection-background-color: #2A2E46; selection-color: #FFFFFF; }
+
+QCheckBox, QRadioButton { spacing: 8px; }
+QCheckBox::indicator { width: 18px; height: 18px; border-radius: 6px; border: 1px solid #3A3F60; background: #10111B; }
+QCheckBox::indicator:hover { border-color: #F5A524; }
+QCheckBox::indicator:checked { background: #F5A524; border-color: #F5A524; }
+QCheckBox::indicator:indeterminate { background: #5A4418; border-color: #F5A524; }
+QRadioButton::indicator { width: 16px; height: 16px; border-radius: 9px; border: 1px solid #3A3F60; background: #10111B; }
+QRadioButton::indicator:checked { background: #F5A524; border: 4px solid #10111B; outline: 1px solid #F5A524; }
+
+QGroupBox { border: 1px solid #23263A; border-radius: 14px; margin-top: 14px; padding: 12px 10px 10px 10px; background: #111320; }
+QGroupBox::title { subcontrol-origin: margin; left: 14px; padding: 0 6px; color: #FFC860; }
+
+QTabWidget::pane { border: 1px solid #23263A; border-radius: 14px; top: -1px; background: #111320; }
+QTabBar::tab { background: transparent; color: #9AA0B8; padding: 7px 16px; margin: 2px 3px; border-radius: 12px; }
+QTabBar::tab:hover { background: #1F2234; color: #ECEFF4; }
+QTabBar::tab:selected { background: #2E2818; color: #FFC860; }
+
+QListView, QTreeView, QTableView, QListWidget, QTreeWidget, QTableWidget {
+    background: #0E0F18; alternate-background-color: #12141F; border: 1px solid #1F2234; border-radius: 12px;
+    selection-background-color: #3A3020; selection-color: #FFFFFF;
+}
+QListView::item, QTreeView::item { border-radius: 8px; padding: 3px; }
+QTableView::item { padding: 2px 4px; }
+QListView::item:hover, QTreeView::item:hover, QTableView::item:hover { background: #1A1D2E; }
+QListView::item:selected, QTreeView::item:selected, QTableView::item:selected { background: #3A3020; color: #FFFFFF; }
+QHeaderView::section { background: #12141F; color: #FFC860; border: none; border-bottom: 1px solid #23263A; padding: 6px 8px; font-weight: 600; }
+QTableCornerButton::section { background: #12141F; border: none; }
+
+QScrollBar:vertical { background: transparent; width: 10px; margin: 4px 2px; }
+QScrollBar:horizontal { background: transparent; height: 10px; margin: 2px 4px; }
+QScrollBar::handle:vertical { background: #2F3350; border-radius: 4px; min-height: 36px; }
+QScrollBar::handle:horizontal { background: #2F3350; border-radius: 4px; min-width: 36px; }
+QScrollBar::handle:hover { background: #F5A524; }
+QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; }
+QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
+
+QSlider::groove:horizontal { height: 6px; background: #23263A; border-radius: 3px; }
+QSlider::sub-page:horizontal { background: #F5A524; border-radius: 3px; }
+QSlider::handle:horizontal { background: #FFFFFF; width: 16px; height: 16px; margin: -5px 0; border-radius: 8px; }
+
+QProgressBar { background: #10111B; border: 1px solid #23263A; border-radius: 8px; text-align: center; height: 14px; }
+QProgressBar::chunk { background: #F5A524; border-radius: 7px; }
+
+QDialog, QMessageBox { background: #141622; }
+
+/* Spotlight hero (GameHeroWidget) */
+#arnaHeroPlatform { background: #F5A524; color: #12131C; border-radius: 12px; padding: 0 10px; font-weight: 700; }
+#arnaHeroMeta { color: #B4BAD6; }
+#arnaHeroTitle { color: #FFFFFF; }
+#arnaHeroDetails { color: #9AA0B8; }
+QPushButton#arnaHeroPlay { background: #F5A524; color: #12131C; border: none; border-radius: 22px; padding: 0 26px; font-size: 15px; font-weight: 700; }
+QPushButton#arnaHeroPlay:hover { background: #FFB840; }
+QPushButton#arnaHeroPlay:pressed { background: #E0901A; }
+QToolButton#arnaHeroMore { background: rgba(255,255,255,0.10); color: #FFFFFF; border: 1px solid rgba(255,255,255,0.14); border-radius: 22px; font-size: 18px; font-weight: 700; }
+QToolButton#arnaHeroMore:hover { background: rgba(255,255,255,0.18); }
+)QSS";
+} // namespace
 
 static QString s_unthemed_style_name;
 static QPalette s_unthemed_palette;
@@ -85,6 +210,10 @@ void QtHost::SetIconThemeFromStyle()
 void QtHost::SetStyleFromSettings()
 {
 	const std::string theme(Host::GetBaseStringSettingValue("UI", "Theme", GetDefaultThemeName()));
+
+	// ArnaSX2: only the ArnaSX2 Night theme swaps the application font, so restore the default first.
+	static const QFont s_default_font = QApplication::font();
+	qApp->setFont(s_default_font);
 
 	if (theme == "fusion")
 	{
@@ -643,17 +772,14 @@ void QtHost::SetStyleFromSettings()
 		arnaPalette.setColor(QPalette::Disabled, QPalette::Light, panel);
 
 		qApp->setPalette(arnaPalette);
-		qApp->setStyleSheet(QStringLiteral(
-			"QToolBar { background: #0c0d15; border-bottom: 2px solid #f5a524; spacing: 4px; }"
-			"QToolButton:hover { background: #2a2e46; border-radius: 6px; }"
-			"QToolButton:checked { background: #3a3220; border-radius: 6px; }"
-			"QStatusBar { background: #0c0d15; color: #9aa0b8; border-top: 1px solid #2a2e46; }"
-			"QPushButton { border: 1px solid #2f3350; border-radius: 6px; padding: 4px 12px; }"
-			"QPushButton:hover { border-color: #f5a524; }"
-			"QPushButton:default { border: 1px solid #f5a524; }"
-			"QTabBar::tab:selected { border-bottom: 2px solid #f5a524; }"
-			"QHeaderView::section { background: #1f2234; color: #ffc860; border: none; padding: 4px; }"
-			"QCheckBox::indicator:checked { background: #f5a524; border: 1px solid #f5a524; border-radius: 3px; }"));
+		if (LoadArnaFonts())
+		{
+			QFont arna_font(QStringLiteral("Lexend"));
+			arna_font.setPointSizeF(std::max(9.5, s_default_font.pointSizeF()));
+			arna_font.setHintingPreference(QFont::PreferNoHinting);
+			qApp->setFont(arna_font);
+		}
+		qApp->setStyleSheet(QString::fromUtf8(ARNA_NIGHT_QSS));
 		SetColorScheme(Qt::ColorScheme::Dark);
 	}
 	else if (theme == "Custom")

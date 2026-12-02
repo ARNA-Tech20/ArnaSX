@@ -95,6 +95,12 @@
     <ClCompile Include="GameList\GameListWidget.cpp">
       <Filter>GameList</Filter>
     </ClCompile>
+    <ClCompile Include="GameList\GameHeroWidget.cpp">
+      <Filter>GameList</Filter>
+    </ClCompile>
+    <ClCompile Include="Tools\ChdConvertDialog.cpp">
+      <Filter>GameList</Filter>
+    </ClCompile>
     <ClCompile Include="GameList\GameListModel.cpp">
       <Filter>GameList</Filter>
     </ClCompile>
@@ -351,6 +357,12 @@
     </QtMoc>
     <QtMoc Include="AboutDialog.h" />
     <QtMoc Include="GameList\GameListWidget.h">
+      <Filter>GameList</Filter>
+    </QtMoc>
+    <QtMoc Include="GameList\GameHeroWidget.h">
+      <Filter>GameList</Filter>
+    </QtMoc>
+    <QtMoc Include="Tools\ChdConvertDialog.h">
       <Filter>GameList</Filter>
     </QtMoc>
     <QtMoc Include="GameList\GameListModel.h">

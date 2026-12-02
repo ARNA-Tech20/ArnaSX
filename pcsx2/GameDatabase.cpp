@@ -16,6 +16,7 @@
 #include "common/Timer.h"
 #include "common/YAML.h"
 
+#include <algorithm>
 #include <sstream>
 #include "fmt/format.h"
 #include "fmt/ranges.h"
@@ -34,9 +35,13 @@ namespace GameDatabase
 {
 	static void parseAndInsert(const std::string_view serial, const ryml::NodeRef& node);
 	static void initDatabase();
+	static void loadArnaOverlay();
+	static void mergeOverlayEntry(const std::string& serial, const ryml::NodeRef& node);
 } // namespace GameDatabase
 
 static constexpr char GAMEDB_YAML_FILE_NAME[] = "GameIndex.yaml";
+// ArnaSX2: per-game fixes kept apart from the upstream GameIndex.yaml so upstream syncs never conflict.
+static constexpr char ARNA_GAMEFIXES_YAML_FILE_NAME[] = "ArnaSX2GameFixes.yaml";
 
 static std::unordered_map<std::string, GameDatabaseSchema::GameEntry> s_game_db;
 static std::once_flag s_load_once_flag;
@@ -1077,12 +1082,113 @@ void GameDatabase::initDatabase()
 	}
 }
 
+void GameDatabase::mergeOverlayEntry(const std::string& serial, const ryml::NodeRef& node)
+{
+	auto existing = s_game_db.find(serial);
+	if (existing == s_game_db.end())
+	{
+		parseAndInsert(serial, node);
+		return;
+	}
+
+	// Parse the overlay on its own, then fold the upstream entry underneath it.
+	GameDatabaseSchema::GameEntry base = std::move(existing->second);
+	s_game_db.erase(existing);
+	parseAndInsert(serial, node);
+	auto ov_it = s_game_db.find(serial);
+	if (ov_it == s_game_db.end())
+	{
+		s_game_db.emplace(serial, std::move(base));
+		return;
+	}
+	GameDatabaseSchema::GameEntry& ov = ov_it->second;
+
+	if (ov.name.empty())
+		ov.name = std::move(base.name);
+	if (ov.name_sort.empty())
+		ov.name_sort = std::move(base.name_sort);
+	if (ov.name_en.empty())
+		ov.name_en = std::move(base.name_en);
+	if (ov.region.empty())
+		ov.region = std::move(base.region);
+	if (ov.compat == GameDatabaseSchema::Compatibility::Unknown)
+		ov.compat = base.compat;
+
+	auto keep_round = [](FPRoundMode& o, FPRoundMode b) { if (o == FPRoundMode::MaxCount) o = b; };
+	keep_round(ov.eeRoundMode, base.eeRoundMode);
+	keep_round(ov.eeDivRoundMode, base.eeDivRoundMode);
+	keep_round(ov.vu0RoundMode, base.vu0RoundMode);
+	keep_round(ov.vu1RoundMode, base.vu1RoundMode);
+	auto keep_clamp = [](GameDatabaseSchema::ClampMode& o, GameDatabaseSchema::ClampMode b) {
+		if (o == GameDatabaseSchema::ClampMode::Undefined)
+			o = b;
+	};
+	keep_clamp(ov.eeClampMode, base.eeClampMode);
+	keep_clamp(ov.vu0ClampMode, base.vu0ClampMode);
+	keep_clamp(ov.vu1ClampMode, base.vu1ClampMode);
+
+	for (const GamefixId id : base.gameFixes)
+	{
+		if (std::find(ov.gameFixes.begin(), ov.gameFixes.end(), id) == ov.gameFixes.end())
+			ov.gameFixes.push_back(id);
+	}
+	for (const auto& [id, value] : base.speedHacks)
+	{
+		if (std::none_of(ov.speedHacks.begin(), ov.speedHacks.end(), [id = id](const auto& it) { return it.first == id; }))
+			ov.speedHacks.emplace_back(id, value);
+	}
+	for (const auto& [id, value] : base.gsHWFixes)
+	{
+		if (std::none_of(ov.gsHWFixes.begin(), ov.gsHWFixes.end(), [id = id](const auto& it) { return it.first == id; }))
+			ov.gsHWFixes.emplace_back(id, value);
+	}
+	if (ov.memcardFilters.empty())
+		ov.memcardFilters = std::move(base.memcardFilters);
+	for (auto& [crc, patch] : base.patches)
+		ov.patches.try_emplace(crc, std::move(patch));
+	for (auto& dyna : base.dynaPatches)
+		ov.dynaPatches.push_back(std::move(dyna));
+}
+
+void GameDatabase::loadArnaOverlay()
+{
+	const std::string path(Path::Combine(EmuFolders::Resources, ARNA_GAMEFIXES_YAML_FILE_NAME));
+	const std::optional<std::string> buffer = FileSystem::ReadFileToString(path.c_str());
+	if (!buffer.has_value())
+		return;
+
+	Error error;
+	std::optional<ryml::Tree> tree =
+		ParseYAMLFromString(ryml::to_csubstr(*buffer), ryml::to_csubstr(ARNA_GAMEFIXES_YAML_FILE_NAME), &error, true);
+	if (!tree.has_value())
+	{
+		Console.ErrorFmt("GameDB: Failed to parse {}:", path);
+		Console.Error(error.GetDescription());
+		return;
+	}
+
+	ryml::NodeRef root = tree->rootref();
+	if (!root.is_map())
+		return;
+
+	u32 count = 0;
+	for (const ryml::NodeRef& n : root.children())
+	{
+		if (!n.is_map())
+			continue;
+		mergeOverlayEntry(StringUtil::toLower(std::string(n.key().str, n.key().len)), n);
+		count++;
+	}
+	Console.WriteLnFmt("GameDB: applied {} ArnaSX2 per-game fix entries.", count);
+}
+
 void GameDatabase::ensureLoaded()
 {
 	std::call_once(s_load_once_flag, []() {
 		Common::Timer timer;
 		Console.WriteLn(fmt::format("GameDB: Has not been initialized yet, initializing..."));
 		initDatabase();
+		loadArnaOverlay();
 		Console.WriteLn("GameDB: %zu games on record (loaded in %.2fms)", s_game_db.size(), timer.GetTimeMilliseconds());
 	});
 }

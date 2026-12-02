@@ -10,6 +10,7 @@
 #include "GameList/GameListWidget.h"
 #include "LogWindow.h"
 #include "MainWindow.h"
+#include "Tools/ChdConvertDialog.h"
 #include "QtHost.h"
 #include "QtUtils.h"
 #include "SettingWidgetBinder.h"
@@ -633,6 +634,13 @@ void MainWindow::connectSignals()
 	SettingWidgetBinder::BindWidgetToBoolSetting(nullptr, m_ui.actionInputRecConsoleLogs, "Logging", "EnableInputRecordingLogs", false);
 	SettingWidgetBinder::BindWidgetToBoolSetting(nullptr, m_ui.actionInputRecControllerLogs, "Logging", "EnableControllerLogs", false);
 	connect(m_ui.actionInputRecOpenViewer, &QAction::triggered, this, &MainWindow::onInputRecOpenViewer);
+	// ArnaSX2: ISO/CUE -> CHD converter (bundled MAME chdman).
+	connect(m_ui.actionConvertToChd, &QAction::triggered, this, [this]() {
+		ChdConvertDialog* dlg = new ChdConvertDialog(this);
+		dlg->setAttribute(Qt::WA_DeleteOnClose);
+		connect(dlg, &ChdConvertDialog::conversionsFinished, this, [this]() { refreshGameList(false, false); });
+		dlg->open();
+	});
 
 	// These need to be queued connections to stop crashing due to menus opening/closing and switching focus.
 	connect(m_game_list_widget, &GameListWidget::refreshProgress, this, &MainWindow::onGameListRefreshProgress);

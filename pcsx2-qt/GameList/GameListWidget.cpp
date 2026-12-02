@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2002-2026 PCSX2 Dev Team
 // SPDX-License-Identifier: GPL-3.0+
 
+#include "GameHeroWidget.h"
 #include "GameListModel.h"
 #include "GameListRefreshThread.h"
 #include "GameListWidget.h"
@@ -35,6 +36,7 @@
 #include <QtWidgets/QGraphicsPixmapItem>
 #include <QtWidgets/QGraphicsScene>
 #include <QtWidgets/QHeaderView>
+#include <QtWidgets/QVBoxLayout>
 #include <QtWidgets/QMenu>
 #include <QtWidgets/QScrollBar>
 #include <QtWidgets/QStyledItemDelegate>
@@ -358,6 +360,19 @@ void GameListWidget::initialize()
 
 	m_ui.setupUi(this);
 	m_ui.stack->installEventFilter(this);
+
+	// ArnaSX2: Lichii-style "spotlight" hero above the library. Needs proper testing on small windows / HiDPI.
+	m_hero_container = new QWidget(this);
+	m_hero_container->setObjectName(QStringLiteral("arnaHeroContainer"));
+	QVBoxLayout* hero_layout = new QVBoxLayout(m_hero_container);
+	hero_layout->setContentsMargins(14, 12, 14, 6);
+	m_hero = new GameHeroWidget(m_hero_container);
+	hero_layout->addWidget(m_hero);
+	m_ui.verticalLayout->insertWidget(0, m_hero_container);
+	m_hero_container->setVisible(Host::GetBaseBoolSettingValue("UI", "ArnaShowHero", true));
+	connect(m_hero, &GameHeroWidget::playRequested, this, [this]() { emit entryActivated(); });
+	connect(m_hero, &GameHeroWidget::menuRequested, this, [this](const QPoint& pos) { emit entryContextMenuRequested(pos); });
+	connect(m_hero, &GameHeroWidget::addGameDirectoryRequested, this, [this]() { emit addGameDirectoryRequested(); });
 	m_ui.stack->setAutoFillBackground(false);
 
 	for (u32 type = 0; type < static_cast<u32>(GameList::EntryType::Count); type++)
@@ -739,7 +754,36 @@ void GameListWidget::onRefreshComplete()
 	{
 		m_ui.stack->setCurrentIndex(2);
 		setFocusProxy(nullptr);
+		updateHero(-1);
 	}
+	else
+	{
+		selectFirstEntryIfNone();
+	}
+}
+
+void GameListWidget::selectFirstEntryIfNone()
+{
+	if (m_sort_model->rowCount() == 0)
+		return;
+
+	QAbstractItemView* view = (m_ui.stack->currentIndex() == 1) ? static_cast<QAbstractItemView*>(m_list_view) :
+																	static_cast<QAbstractItemView*>(m_table_view);
+	QItemSelectionModel* sel = view->selectionModel();
+	if (sel && !sel->currentIndex().isValid())
+		sel->setCurrentIndex(m_sort_model->index(0, 0), QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+	else if (sel)
+		updateHero(m_sort_model->mapToSource(sel->currentIndex()).row());
+}
+
+void GameListWidget::updateHero(int source_row)
+{
+	if (!m_hero)
+		return;
+
+	auto lock = GameList::GetLock();
+	const GameList::Entry* entry = (source_row >= 0) ? GameList::GetEntryByIndex(static_cast<u32>(source_row)) : nullptr;
+	m_hero->setEntry(entry, GameList::GetEntryCount() == 0);
 }
 
 void GameListWidget::onSelectionModelCurrentChanged(const QModelIndex& current, const QModelIndex& previous)
@@ -748,6 +792,7 @@ void GameListWidget::onSelectionModelCurrentChanged(const QModelIndex& current, 
 	if (!source_index.isValid() || source_index.row() >= static_cast<int>(GameList::GetEntryCount()))
 		return;
 
+	updateHero(source_index.row());
 	emit selectionChanged();
 }
 
@@ -860,6 +905,8 @@ void GameListWidget::gridIntScale(int int_scale)
 void GameListWidget::refreshGridCovers()
 {
 	m_model->refreshCovers();
+	if (m_hero)
+		m_hero->reloadCover();
 }
 
 void GameListWidget::showGameList()
@@ -974,6 +1021,10 @@ void GameListWidget::resizeEvent(QResizeEvent* event)
 	QWidget::resizeEvent(event);
 	m_model->updateCacheSize(width(), height());
 	processBackgroundFrames();
+
+	// ArnaSX2: give short windows the space back for the library.
+	if (m_hero_container)
+		m_hero_container->setVisible(height() >= 480 && Host::GetBaseBoolSettingValue("UI", "ArnaShowHero", true));
 }
 
 bool GameListWidget::event(QEvent* event)

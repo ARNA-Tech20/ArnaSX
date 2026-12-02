@@ -37,6 +37,8 @@ protected:
 	void wheelEvent(QWheelEvent* e);
 };
 
+class GameHeroWidget;
+
 class GameListWidget : public QWidget
 {
 	Q_OBJECT
@@ -116,8 +118,12 @@ private:
 	void saveSortSettings(int column, Qt::SortOrder sort_order);
 	void listZoom(float delta);
 	void updateToolbar();
+	void updateHero(int source_row);
+	void selectFirstEntryIfNone();
 
 	Ui::GameListWidget m_ui;
+	GameHeroWidget* m_hero = nullptr;
+	QWidget* m_hero_container = nullptr;
 
 	GameListModel* m_model = nullptr;
 	GameListSortModel* m_sort_model = nullptr;

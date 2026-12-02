@@ -47,6 +47,10 @@ target_sources(pcsx2-qt PRIVATE
 	QtUtils.cpp
 	QtUtils.h
 	GameList/EmptyGameListWidget.ui
+	GameList/GameHeroWidget.cpp
+	Tools/ChdConvertDialog.cpp
+	Tools/ChdConvertDialog.h
+	GameList/GameHeroWidget.h
 	GameList/GameListModel.cpp
 	GameList/GameListModel.h
 	GameList/GameListRefreshThread.cpp

@@ -132,6 +132,32 @@ jobs:
           REM We can use Segoe UI Emoji so we don't need to bundle this
           del bin\resources\fonts\Twemoji*
 
+      - name: Bundle chdman (MAME) for the CHD converter
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # ArnaSX2 Tools > Convert ISO/CUE to CHD runs chdman.exe from next to ArnaSX2.exe.
+          # Best effort: if MAME's release cannot be fetched, the build still succeeds and the dialog says chdman is missing.
+          try {
+            $headers = @{ Authorization = "Bearer $env:GH_TOKEN"; "User-Agent" = "ArnaSX2-CI" }
+            $rel = Invoke-RestMethod -Headers $headers -Uri "https://api.github.com/repos/mamedev/mame/releases/latest"
+            $asset = $rel.assets | Where-Object { $_.name -match '^mame\d+b?_(x64|64bit)\.exe$' } | Select-Object -First 1
+            if (-not $asset) { Write-Warning "No MAME x64 binary in $($rel.tag_name); chdman not bundled."; exit 0 }
+            Write-Host "Using $($asset.name) from $($rel.tag_name)"
+            Invoke-WebRequest -Uri $asset.browser_download_url -OutFile "$env:RUNNER_TEMP\mame.exe"
+            & 7z e "$env:RUNNER_TEMP\mame.exe" "chdman.exe" "-o$env:RUNNER_TEMP\chdman" -y | Out-Null
+            Copy-Item "$env:RUNNER_TEMP\chdman\chdman.exe" "./bin/chdman.exe" -Force
+            @"
+          chdman.exe comes unmodified from MAME $($rel.tag_name) (https://github.com/mamedev/mame).
+          MAME is distributed under the GNU General Public License, version 2 or later; parts, including the
+          CHD tools, are also available under the BSD-3-Clause licence. Source: https://github.com/mamedev/mame
+          "@ | Set-Content -Path "./bin/chdman-license.txt" -Encoding UTF8
+            Get-Item ./bin/chdman.exe | Select-Object Name, Length
+          } catch {
+            Write-Warning "chdman not bundled: $_"
+          }
+
       - name: Rename executable to ArnaSX2
         shell: pwsh
         run: |

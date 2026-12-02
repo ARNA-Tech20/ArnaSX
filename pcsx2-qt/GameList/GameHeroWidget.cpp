@@ -402,3 +402,5 @@ void GameHeroWidget::paintEvent(QPaintEvent* event)
 	p.setPen(QPen(QColor(255, 255, 255, 18), 1.0));
 	p.drawPath(clip);
 }
+
+#include "moc_GameHeroWidget.cpp"

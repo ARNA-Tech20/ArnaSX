@@ -297,3 +297,5 @@ void ChdConvertDialog::closeEvent(QCloseEvent* event)
 	}
 	QDialog::closeEvent(event);
 }
+
+#include "moc_ChdConvertDialog.cpp"

@@ -38,6 +38,10 @@ namespace NextGenGames
 	/// Every game folder under @p roots (searched three levels deep).
 	std::vector<Game> Scan(const QStringList& roots);
 
+	/// PS4/PS5 .pkg installer files under @p roots (same depth as Scan). The engines cannot run these:
+	/// a game has to be unpacked into a folder first, which ArnaSX2 does not do.
+	QStringList FindPackages(const QStringList& roots);
+
 	QStringList Folders();
 	void SetFolders(const QStringList& folders);
 

@@ -151,6 +151,8 @@ QPushButton#arnaHeroSecondary:hover { background: rgba(255,255,255,0.18); }
 #arnaHubBrand { color: #F5A524; font-size: 15px; font-weight: 800; letter-spacing: 2px; }
 QToolButton#arnaHubChip { background: rgba(255,255,255,0.06); color: #B4BAD6; border: 1px solid rgba(255,255,255,0.10); border-radius: 15px; padding: 5px 16px; font-weight: 600; }
 QToolButton#arnaHubChip:hover { background: rgba(255,255,255,0.12); color: #FFFFFF; }
+QToolButton#arnaHubWarn { background: rgba(245,165,36,0.16); color: #FFC766; border: 1px solid rgba(245,165,36,0.45); border-radius: 15px; padding: 5px 14px; font-weight: 600; }
+QToolButton#arnaHubWarn:hover { background: rgba(245,165,36,0.28); }
 QToolButton#arnaHubChip:checked { background: #F5A524; color: #12131C; border-color: #F5A524; }
 )QSS";
 } // namespace

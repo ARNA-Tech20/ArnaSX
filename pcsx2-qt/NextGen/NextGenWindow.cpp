@@ -44,6 +44,7 @@
 #include <QtWidgets/QVBoxLayout>
 
 #include <ctime>
+#include <mutex>
 
 #ifdef _WIN32
 #include "common/RedtapeWindows.h"
@@ -247,6 +248,8 @@ namespace
 		QTimer* poll = nullptr;
 	};
 	Running s_running;
+	std::mutex s_packages_lock;
+	QStringList s_packages; // .pkg files seen in the game folders at the last library refresh
 	bool s_ps5_warned = false;
 
 	/// shadPS4/KytyPS5 must not inherit the library paths of ArnaSX2's AppImage (its Qt would load ours).
@@ -646,6 +649,37 @@ void NextGenWindow::ShowGameSettings(QWidget* parent, const QString& game_dir)
 		ShowGameSettingsFor(parent, *g);
 }
 
+QStringList NextGenWindow::Packages()
+{
+	std::lock_guard lock(s_packages_lock);
+	return s_packages;
+}
+
+void NextGenWindow::ShowPackageHelp(QWidget* parent)
+{
+	const QStringList packages = Packages();
+	QMessageBox box(parent);
+	box.setIcon(QMessageBox::Information);
+	box.setWindowTitle(tr("PS4 and PS5 .pkg files"));
+	box.setText(packages.isEmpty() ? tr("No .pkg files were found in your game folders.") :
+									 QCoreApplication::translate("NextGenWindow", "%n .pkg file(s) in your game folders cannot be played as they are.", nullptr, static_cast<int>(packages.size())));
+	box.setInformativeText(tr(
+		"A .pkg is a packed installer. The PS4 and PS5 engines only run a game that has been unpacked into a folder "
+		"(with eboot.bin and a sce_sys folder inside). ArnaSX2 does not unpack .pkg files.\n\n"
+		"What to do:\n"
+		"1. Unpack each .pkg on your PC with a PKG extractor tool, into its own folder.\n"
+		"2. Put that folder inside one of your game folders.\n"
+		"3. Press F5 in ArnaSX2. The game appears under PS4 or PS5.\n\n"
+		"A game update .pkg is unpacked the same way, into a folder named like the game's folder with -UPDATE at the end."));
+	if (!packages.isEmpty())
+		box.setDetailedText(packages.join(QLatin1Char('\n')));
+	QPushButton* open = packages.isEmpty() ? nullptr : box.addButton(tr("Open Folder"), QMessageBox::ActionRole);
+	box.addButton(QMessageBox::Close);
+	box.exec();
+	if (open && box.clickedButton() == open)
+		QtUtils::OpenURL(parent, QUrl::fromLocalFile(QFileInfo(packages.first()).absolutePath()));
+}
+
 void NextGenWindow::ImportPS4SystemFiles(QWidget* parent)
 {
 	const QString dir = QFileDialog::getExistingDirectory(parent, tr("Folder with the system files dumped from your PS4"));
@@ -678,6 +712,12 @@ void NextGenWindow::RegisterWithGameList()
 				roots << QString::fromStdString(dir);
 		}
 		roots.removeDuplicates();
+		{
+			// Remembered for the library's ".pkg files" notice (this runs on the refresh thread).
+			QStringList packages = FindPackages(roots);
+			std::lock_guard lock(s_packages_lock);
+			s_packages = std::move(packages);
+		}
 		for (const Game& g : Scan(roots))
 		{
 			GameList::Entry e;

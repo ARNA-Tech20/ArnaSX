@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0+
 
 #include "GameHeroWidget.h"
+#include "NextGen/NextGenWindow.h"
 #include "GameListModel.h"
 #include "GameListRefreshThread.h"
 #include "GameListWidget.h"
@@ -413,6 +414,13 @@ void GameListWidget::initialize()
 			});
 		}
 		hub->addStretch(1);
+		// Shown when .pkg files sit in the game folders: they are not games until unpacked.
+		m_hub_pkg = new QToolButton(m_hub_bar);
+		m_hub_pkg->setObjectName(QStringLiteral("arnaHubWarn"));
+		m_hub_pkg->setCursor(Qt::PointingHandCursor);
+		m_hub_pkg->setVisible(false);
+		connect(m_hub_pkg, &QToolButton::clicked, this, [this]() { NextGenWindow::ShowPackageHelp(window()); });
+		hub->addWidget(m_hub_pkg);
 		QToolButton* add = new QToolButton(m_hub_bar);
 		add->setObjectName(QStringLiteral("arnaHubChip"));
 		add->setText(tr("+  Add Games"));
@@ -819,6 +827,9 @@ void GameListWidget::updateHubCounts()
 	m_hub_chips[2]->setText(label("PS2", counts[static_cast<int>(GameList::EntryType::PS2Disc)]));
 	m_hub_chips[3]->setText(label("PS4", counts[static_cast<int>(GameList::EntryType::PS4Game)]));
 	m_hub_chips[4]->setText(label("PS5", counts[static_cast<int>(GameList::EntryType::PS5Game)]));
+	const int packages = static_cast<int>(NextGenWindow::Packages().size());
+	m_hub_pkg->setVisible(packages > 0);
+	m_hub_pkg->setText(tr("⚠  %n .pkg file(s) need unpacking", nullptr, packages));
 }
 
 void GameListWidget::onRefreshComplete()

@@ -8,6 +8,7 @@
 #include "QtProgressCallback.h"
 #include "QtUtils.h"
 
+#include "pcsx2/Config.h"
 #include "pcsx2/Host.h"
 #include "pcsx2/VMManager.h"
 
@@ -19,12 +20,15 @@
 #include <QtCore/QDir>
 #include <QtCore/QFile>
 #include <QtCore/QUrl>
+#include <QtCore/QStorageInfo>
+#include <QtCore/QStandardPaths>
 #include <QtCore/QJsonArray>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
 #include <QtCore/QProcess>
 #include <QtCore/QRegularExpression>
 #include <QtWidgets/QApplication>
+#include <QtWidgets/QPushButton>
 #include <QtWidgets/QMessageBox>
 
 #include <optional>
@@ -135,7 +139,7 @@ namespace
 			"$ErrorActionPreference = 'Stop'\r\n"
 			"try { Wait-Process -Id %1 -Timeout 60 -ErrorAction SilentlyContinue } catch {}\r\n"
 			"Start-Sleep -Milliseconds 500\r\n"
-			"$zip = %2; $dest = %3; $tmp = Join-Path $env:TEMP 'arnasx2-update'\r\n"
+			"$zip = %2; $dest = %3; $tmp = Join-Path (Split-Path -Parent $zip) 'arnasx2-update'\r\n"
 			"try {\r\n"
 			"  if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }\r\n"
 			"  Expand-Archive -LiteralPath $zip -DestinationPath $tmp -Force\r\n"
@@ -168,6 +172,60 @@ namespace
 	}
 #endif
 
+#ifdef _WIN32
+	/// Saves the downloaded update where there is room for it and its unpacked copy (about four times
+	/// its size), trying the temp folder first. Returns the file's path, or empty with the real reasons
+	/// in @p error (a full C: drive is the usual one).
+	QString SaveDownload(const std::vector<u8>& zip, const QString& file_name, QString* error)
+	{
+		const qint64 size = static_cast<qint64>(zip.size());
+		const qint64 needed = size * 4;
+		QStringList dirs{QDir::tempPath(), QString::fromStdString(EmuFolders::Cache),
+			QStandardPaths::writableLocation(QStandardPaths::DownloadLocation), QCoreApplication::applicationDirPath()};
+		dirs.removeAll(QString());
+		dirs.removeDuplicates();
+		QStringList problems;
+		for (const QString& dir : dirs)
+		{
+			QDir().mkpath(dir);
+			const QStorageInfo storage(dir);
+			if (storage.isValid() && storage.bytesAvailable() < needed)
+			{
+				problems << tr("%1: only %2 MB free, about %3 MB needed")
+								.arg(QDir::toNativeSeparators(dir))
+								.arg(storage.bytesAvailable() / (1024 * 1024))
+								.arg(needed / (1024 * 1024));
+				continue;
+			}
+			const QString path = QDir(dir).filePath(file_name);
+			QFile::remove(path);
+			QFile f(path);
+			if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate))
+			{
+				problems << QStringLiteral("%1: %2").arg(QDir::toNativeSeparators(dir), f.errorString());
+				continue;
+			}
+			qint64 done = 0;
+			while (done < size)
+			{
+				const qint64 n = f.write(reinterpret_cast<const char*>(zip.data()) + done, std::min<qint64>(size - done, 8 * 1024 * 1024));
+				if (n <= 0)
+					break;
+				done += n;
+			}
+			const bool ok = (done == size) && f.flush();
+			const QString why = f.errorString();
+			f.close();
+			if (ok)
+				return path;
+			QFile::remove(path);
+			problems << QStringLiteral("%1: %2").arg(QDir::toNativeSeparators(dir), why);
+		}
+		*error = problems.join(QLatin1Char('\n'));
+		return {};
+	}
+#endif
+
 	void Install(QWidget* parent, const Release& rel)
 	{
 #ifdef _WIN32
@@ -188,10 +246,18 @@ namespace
 				QMessageBox::critical(parent, tr("ArnaSX2 Update"), tr("Download failed (status %1).").arg(status));
 			return;
 		}
-		const QString zip_path = QDir::temp().filePath(QStringLiteral("ArnaSX2-%1.zip").arg(rel.tag));
-		if (!FileSystem::WriteBinaryFile(zip_path.toUtf8().constData(), zip->data(), zip->size()))
+		QString save_error;
+		const QString zip_path = SaveDownload(*zip, QStringLiteral("ArnaSX2-%1.zip").arg(rel.tag), &save_error);
+		if (zip_path.isEmpty())
 		{
-			QMessageBox::critical(parent, tr("ArnaSX2 Update"), tr("Could not save the download."));
+			// Say why (usually a full drive), and offer the download page so the update is still reachable.
+			QMessageBox box(QMessageBox::Critical, tr("ArnaSX2 Update"),
+				tr("The update was downloaded but could not be saved. Free up some disk space and try again."), QMessageBox::Close, parent);
+			box.setInformativeText(save_error);
+			QPushButton* page = box.addButton(tr("Open Download Page"), QMessageBox::ActionRole);
+			box.exec();
+			if (box.clickedButton() == page)
+				QtUtils::OpenURL(parent, QUrl(QStringLiteral("https://github.com/ARNA-Tech20/ArnaSX2/releases/tag/") + rel.tag));
 			return;
 		}
 		QString error;

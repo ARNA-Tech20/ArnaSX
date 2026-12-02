@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <QtCore/QStringList>
+
 class QString;
 class QWidget;
 
@@ -18,6 +20,10 @@ namespace NextGenWindow
 	void ImportPS4SystemFiles(QWidget* parent);
 	/// Downloads the newest community game patches for PS4 games.
 	void UpdatePS4Patches(QWidget* parent);
+	/// The .pkg files found in the game folders at the last library refresh (they need unpacking).
+	QStringList Packages();
+	/// Explains why .pkg files do not show as games and what to do with them.
+	void ShowPackageHelp(QWidget* parent);
 	/// Lists PS4/PS5 games from the PS4 & PS5 game folders in the main library too.
 	void RegisterWithGameList();
 }

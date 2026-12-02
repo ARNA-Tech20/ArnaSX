@@ -185,6 +185,36 @@ namespace NextGenGames
 		return games;
 	}
 
+	QStringList FindPackages(const QStringList& roots)
+	{
+		QStringList found;
+		for (const QString& root : roots)
+		{
+			QStringList level{root};
+			for (int depth = 0; depth <= 3 && !level.isEmpty(); depth++)
+			{
+				QStringList next;
+				for (const QString& dir : level)
+				{
+					const QDir d(dir);
+					if (d.exists(QStringLiteral("eboot.bin")))
+						continue; // an unpacked game; nothing to report inside it
+					for (const QFileInfo& fi : d.entryInfoList({QStringLiteral("*.pkg")}, QDir::Files))
+					{
+						if (fi.size() > 1024 * 1024) // not a stray tiny file
+							found << QDir::toNativeSeparators(fi.absoluteFilePath());
+					}
+					for (const QFileInfo& sub : d.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot))
+						next << sub.absoluteFilePath();
+				}
+				level = next;
+			}
+		}
+		found.removeDuplicates();
+		found.sort(Qt::CaseInsensitive);
+		return found;
+	}
+
 	QStringList Folders()
 	{
 		QStringList out;

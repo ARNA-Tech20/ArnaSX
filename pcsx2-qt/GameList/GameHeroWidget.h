@@ -62,6 +62,7 @@ private:
 
 	QPixmap m_cover;    // sharp cover art (original resolution)
 	QPixmap m_backdrop; // blurred, pre-scaled backdrop for the current size
+	QPixmap m_backdrop_source; // PS4/PS5: the game's own background art (pic1.png), else null = use the cover
 
 	QLabel* m_platform = nullptr;
 	QLabel* m_meta = nullptr;
@@ -71,6 +72,7 @@ private:
 	QPushButton* m_continue = nullptr;
 	QToolButton* m_more = nullptr;
 	QPushButton* m_add_dir = nullptr;
+	QPushButton* m_settings = nullptr; // PS4/PS5: per-game settings (profile, compatibility, patches)
 
 	QVariantAnimation* m_fade = nullptr;
 	bool m_tall = false;

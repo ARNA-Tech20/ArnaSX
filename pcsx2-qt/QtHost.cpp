@@ -1559,7 +1559,8 @@ bool Host::RequestResetSettings(bool folders, bool core, bool controllers, bool 
 
 QString QtHost::GetAppNameAndVersion()
 {
-	return QString("ArnaSX2 %1 (based on PCSX2)").arg(BuildVersion::GitRev);
+	// ArnaSX2 is a hub for PS1, PS2, PS4 and PS5 now; the PS2 part is based on PCSX2.
+	return QString("ArnaSX2 PS Hub %1").arg(BuildVersion::GitRev);
 }
 
 QString QtHost::GetAppConfigSuffix()

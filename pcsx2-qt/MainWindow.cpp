@@ -18,6 +18,7 @@
 #include "Tools/LibraryCleanupDialog.h"
 #include "Tools/ProblemReport.h"
 #include "NextGen/NextGenWindow.h"
+#include "NextGen/PS4Tuning.h"
 #include "PS1/PS1Window.h"
 #include "QtHost.h"
 #include "QtUtils.h"
@@ -653,6 +654,27 @@ void MainWindow::connectSignals()
 	m_ui.actionConsoleLayout->setChecked(Host::GetBaseBoolSettingValue("UI", "ArnaConsoleView", true));
 	connect(m_ui.actionConsoleLayout, &QAction::toggled, this, [this](bool on) { m_game_list_widget->setConsoleLayout(on); });
 	connect(m_ui.actionNextGen, &QAction::triggered, this, [this]() { NextGenWindow::Show(this); });
+	// ArnaSX2 PS Hub: what PS4/PS5 need, in the main menu bar instead of a separate window.
+	{
+		QMenu* hub = new QMenu(tr("PS&4 && PS5"), this);
+		menuBar()->insertMenu(m_ui.menuHelp->menuAction(), hub);
+		hub->addAction(tr("Add Games Folder..."), this, [this]() { getSettingsWindow()->getGameListSettingsWidget()->addSearchDirectory(this); });
+		hub->addSeparator();
+		hub->addAction(tr("Import PS4 System Files..."), this, [this]() {
+			NextGenWindow::ImportPS4SystemFiles(this);
+			m_game_list_widget->refreshHero();
+		});
+		hub->addAction(tr("Update PS4 Game Patches"), this, [this]() { NextGenWindow::UpdatePS4Patches(this); });
+		QAction* fs = hub->addAction(tr("Start PS4 and PS5 Games in Full Screen"));
+		fs->setCheckable(true);
+		fs->setChecked(PS4Tuning::FullScreen());
+		connect(fs, &QAction::toggled, this, [](bool on) { PS4Tuning::SetFullScreen(on); });
+		hub->addSeparator();
+		hub->addAction(tr("Open Last PS4 Run Log"), this, [this]() { QtUtils::OpenURL(this, QUrl::fromLocalFile(PS4Tuning::RunLogPath(false))); });
+		hub->addAction(tr("Open Last PS5 Run Log"), this, [this]() { QtUtils::OpenURL(this, QUrl::fromLocalFile(PS4Tuning::RunLogPath(true))); });
+		hub->addSeparator();
+		hub->addAction(m_ui.actionNextGen);
+	}
 	connect(m_ui.actionReportProblem, &QAction::triggered, this, [this]() { ProblemReport::Show(this); });
 	connect(m_ui.actionLibraryCleanup, &QAction::triggered, this, [this]() {
 		LibraryCleanupDialog::Show(this, []() { g_main_window->refreshGameList(false, false); });

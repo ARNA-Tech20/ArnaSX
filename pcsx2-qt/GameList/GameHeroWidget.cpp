@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 ArnaSX2 (Ricky Azwan / ARNA-Tech20)
 // SPDX-License-Identifier: GPL-3.0+
 
+#include "NextGen/NextGenWindow.h"
+#include "NextGen/PS4Tuning.h"
 #include "GameHeroWidget.h"
 
 #include "pcsx2/GameList.h"
@@ -10,6 +12,8 @@
 #include "common/FileSystem.h"
 #include "common/Path.h"
 
+#include <QtCore/QFile>
+#include <QtCore/QDir>
 #include <QtCore/QDateTime>
 #include <QtCore/QEvent>
 #include <QtCore/QLocale>
@@ -132,6 +136,17 @@ GameHeroWidget::GameHeroWidget(QWidget* parent)
 	m_add_dir->setMinimumSize(170, 44);
 	connect(m_add_dir, &QPushButton::clicked, this, &GameHeroWidget::addGameDirectoryRequested);
 
+	m_settings = new QPushButton(tr("Game Settings"), this);
+	m_settings->setObjectName(QStringLiteral("arnaHeroSecondary"));
+	m_settings->setCursor(Qt::PointingHandCursor);
+	m_settings->setMinimumSize(150, 44);
+	m_settings->setToolTip(tr("Speed, compatibility fixes and patches for this game"));
+	m_settings->setVisible(false);
+	connect(m_settings, &QPushButton::clicked, this, [this]() {
+		if (!m_entry_path.isEmpty())
+			NextGenWindow::ShowGameSettings(window(), m_entry_path);
+	});
+
 	QHBoxLayout* chips = new QHBoxLayout();
 	chips->setSpacing(10);
 	chips->addWidget(m_platform);
@@ -143,6 +158,7 @@ GameHeroWidget::GameHeroWidget(QWidget* parent)
 	buttons->addWidget(m_continue);
 	buttons->addWidget(m_play);
 	buttons->addWidget(m_add_dir);
+	buttons->addWidget(m_settings);
 	buttons->addWidget(m_more);
 	buttons->addStretch(1);
 
@@ -182,6 +198,7 @@ void GameHeroWidget::setEntry(const GameList::Entry* entry, bool library_empty)
 	m_play->setVisible(has_entry);
 	m_continue->setVisible(false);
 	m_more->setVisible(has_entry);
+	m_settings->setVisible(has_entry && entry->IsNextGen());
 	m_add_dir->setVisible(!has_entry && library_empty);
 	m_platform->setVisible(has_entry);
 
@@ -192,9 +209,10 @@ void GameHeroWidget::setEntry(const GameList::Entry* entry, bool library_empty)
 		m_cover = QPixmap();
 		m_backdrop = QPixmap();
 		m_meta->setText(library_empty ? tr("Your library is empty") : QString());
-		m_title_text = library_empty ? tr("Add your PS2 games to get started") : tr("Pick a game");
+		m_backdrop_source = QPixmap();
+		m_title_text = library_empty ? tr("Add your PlayStation games to get started") : tr("Pick a game");
 		m_details->setText(library_empty ?
-							   tr("ArnaSX2 loads the whole disc into RAM, so games run smoothly even from an SD card or USB drive.") :
+							   tr("One library for PS1, PS2, PS4 and PS5. Add the folder that holds your games and ArnaSX2 sorts them by console.") :
 							   QString());
 		updateTitleElision();
 		update();
@@ -238,6 +256,8 @@ void GameHeroWidget::setEntry(const GameList::Entry* entry, bool library_empty)
 			QDateTime::fromSecsSinceEpoch(static_cast<qint64>(entry->last_played_time)).date(), QLocale::ShortFormat)));
 	if (entry->is_favorite)
 		details.append(tr("★ Favourite"));
+	if (entry->type == GameList::EntryType::PS4Game && !PS4Tuning::HasSystemFiles())
+		details.append(tr("⚠ Import your PS4 system files first (PS4 && PS5 menu)"));
 	m_details->setText(details.join(QStringLiteral("   ")));
 
 	const QString cover_path = QString::fromStdString(GameList::GetCoverImagePathForEntry(entry));
@@ -245,6 +265,17 @@ void GameHeroWidget::setEntry(const GameList::Entry* entry, bool library_empty)
 	{
 		m_cover_path = cover_path;
 		m_cover = cover_path.isEmpty() ? QPixmap() : QPixmap(cover_path);
+		// PS4/PS5 games bring their own wide background picture.
+		m_backdrop_source = QPixmap();
+		if (entry->IsNextGen())
+		{
+			for (const char* pic : {"sce_sys/pic1.png", "sce_sys/pic0.png"})
+			{
+				const QString p = QDir(path).filePath(QLatin1String(pic));
+				if (m_backdrop_source.isNull() && QFile::exists(p))
+					m_backdrop_source = QPixmap(p);
+			}
+		}
 		rebuildBackdrop();
 		m_fade->stop();
 		m_fade->start();
@@ -267,7 +298,8 @@ void GameHeroWidget::reloadCover()
 
 void GameHeroWidget::rebuildBackdrop()
 {
-	if (m_cover.isNull() || width() <= 0 || height() <= 0)
+	const QPixmap& source = m_backdrop_source.isNull() ? m_cover : m_backdrop_source;
+	if (source.isNull() || width() <= 0 || height() <= 0)
 	{
 		m_backdrop = QPixmap();
 		return;
@@ -275,7 +307,7 @@ void GameHeroWidget::rebuildBackdrop()
 
 	const qreal dpr = devicePixelRatioF();
 	const QSize px_size(static_cast<int>(width() * dpr), static_cast<int>(height() * dpr));
-	QPixmap pm = QPixmap::fromImage(BlurredBackdrop(m_cover.toImage(), px_size));
+	QPixmap pm = QPixmap::fromImage(BlurredBackdrop(source.toImage(), px_size));
 	pm.setDevicePixelRatio(dpr);
 	m_backdrop = pm;
 }

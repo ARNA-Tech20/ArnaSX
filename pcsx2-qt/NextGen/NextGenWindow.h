@@ -14,6 +14,10 @@ namespace NextGenWindow
 	void Play(QWidget* parent, const QString& game_dir);
 	/// Performance profile (and, for PS4, patches) for the game in @p game_dir.
 	void ShowGameSettings(QWidget* parent, const QString& game_dir);
+	/// Copies the player's own PS4 system files (from a folder they pick) to where shadPS4 needs them.
+	void ImportPS4SystemFiles(QWidget* parent);
+	/// Downloads the newest community game patches for PS4 games.
+	void UpdatePS4Patches(QWidget* parent);
 	/// Lists PS4/PS5 games from the PS4 & PS5 game folders in the main library too.
 	void RegisterWithGameList();
 }

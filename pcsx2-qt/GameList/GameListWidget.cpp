@@ -30,6 +30,9 @@
 #include <QtGui/QPixmap>
 #include <QtGui/QPixmapCache>
 #include <QtGui/QWheelEvent>
+#include <QtCore/QTimer>
+#include <QtWidgets/QLabel>
+#include <QtWidgets/QHBoxLayout>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QFileDialog>
 #include <QtWidgets/QGraphicsDropShadowEffect>
@@ -375,6 +378,59 @@ void GameListWidget::initialize()
 	connect(m_hero, &GameHeroWidget::menuRequested, this, [this](const QPoint& pos) { emit entryContextMenuRequested(pos); });
 	connect(m_hero, &GameHeroWidget::addGameDirectoryRequested, this, [this]() { emit addGameDirectoryRequested(); });
 	m_ui.stack->setAutoFillBackground(false);
+
+	// ArnaSX2 PS Hub: every console in one library, switched with one bar. The chips drive the same
+	// type filter as the toolbar's combo box (index 0 is "all", then EntryType + 1).
+	{
+		m_hub_bar = new QWidget(this);
+		m_hub_bar->setObjectName(QStringLiteral("arnaHubBar"));
+		QHBoxLayout* hub = new QHBoxLayout(m_hub_bar);
+		hub->setContentsMargins(18, 10, 18, 2);
+		hub->setSpacing(8);
+		QLabel* brand = new QLabel(QStringLiteral("PS HUB"), m_hub_bar);
+		brand->setObjectName(QStringLiteral("arnaHubBrand"));
+		hub->addWidget(brand);
+		hub->addSpacing(14);
+		static constexpr int combo_index[5] = {0, static_cast<int>(GameList::EntryType::PS1Disc) + 1, static_cast<int>(GameList::EntryType::PS2Disc) + 1,
+			static_cast<int>(GameList::EntryType::PS4Game) + 1, static_cast<int>(GameList::EntryType::PS5Game) + 1};
+		for (int i = 0; i < 5; i++)
+		{
+			QToolButton* chip = new QToolButton(m_hub_bar);
+			chip->setObjectName(QStringLiteral("arnaHubChip"));
+			chip->setCheckable(true);
+			chip->setAutoExclusive(true);
+			chip->setCursor(Qt::PointingHandCursor);
+			chip->setChecked(i == 0);
+			hub->addWidget(chip);
+			m_hub_chips[i] = chip;
+			connect(chip, &QToolButton::clicked, this, [this, i]() {
+				m_ui.filterType->setCurrentIndex(combo_index[i]);
+				// The game that was selected may not be in this console's list.
+				QTimer::singleShot(0, this, [this]() {
+					selectFirstEntryIfNone();
+					refreshHero();
+				});
+			});
+		}
+		hub->addStretch(1);
+		QToolButton* add = new QToolButton(m_hub_bar);
+		add->setObjectName(QStringLiteral("arnaHubChip"));
+		add->setText(tr("+  Add Games"));
+		add->setToolTip(tr("Add a folder with PS1, PS2, PS4 or PS5 games"));
+		add->setCursor(Qt::PointingHandCursor);
+		connect(add, &QToolButton::clicked, this, [this]() { emit addGameDirectoryRequested(); });
+		hub->addWidget(add);
+		m_ui.verticalLayout->insertWidget(0, m_hub_bar);
+		// Keep the chips right when the filter is changed from the toolbar instead.
+		connect(m_ui.filterType, &QComboBox::currentIndexChanged, this, [this](int index) {
+			for (int i = 0; i < 5; i++)
+			{
+				if (combo_index[i] == index)
+					m_hub_chips[i]->setChecked(true);
+			}
+		});
+		updateHubCounts();
+	}
 
 	for (u32 type = 0; type < static_cast<u32>(GameList::EntryType::Count); type++)
 	{
@@ -740,9 +796,35 @@ void GameListWidget::onRefreshProgress(const QString& status, int current, int t
 	emit refreshProgress(status, current, total);
 }
 
+void GameListWidget::updateHubCounts()
+{
+	if (!m_hub_chips[0])
+		return;
+	int counts[static_cast<int>(GameList::EntryType::Count)] = {};
+	int total = 0;
+	{
+		auto lock = GameList::GetLock();
+		for (u32 i = 0; i < GameList::GetEntryCount(); i++)
+		{
+			if (const GameList::Entry* e = GameList::GetEntryByIndex(i))
+			{
+				counts[static_cast<int>(e->type)]++;
+				total++;
+			}
+		}
+	}
+	const auto label = [](const char* name, int n) { return n > 0 ? QStringLiteral("%1   %2").arg(QLatin1String(name)).arg(n) : QString::fromLatin1(name); };
+	m_hub_chips[0]->setText(label("All", total));
+	m_hub_chips[1]->setText(label("PS1", counts[static_cast<int>(GameList::EntryType::PS1Disc)]));
+	m_hub_chips[2]->setText(label("PS2", counts[static_cast<int>(GameList::EntryType::PS2Disc)]));
+	m_hub_chips[3]->setText(label("PS4", counts[static_cast<int>(GameList::EntryType::PS4Game)]));
+	m_hub_chips[4]->setText(label("PS5", counts[static_cast<int>(GameList::EntryType::PS5Game)]));
+}
+
 void GameListWidget::onRefreshComplete()
 {
 	m_model->refresh();
+	updateHubCounts();
 	emit refreshComplete();
 
 	pxAssertRel(m_refresh_thread, "Has a refresh thread");

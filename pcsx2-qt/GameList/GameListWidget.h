@@ -18,6 +18,7 @@
 
 Q_DECLARE_METATYPE(const GameList::Entry*);
 
+class QToolButton;
 class GameListModel;
 class GameListSortModel;
 class GameListRefreshThread;
@@ -130,6 +131,10 @@ private:
 	Ui::GameListWidget m_ui;
 	GameHeroWidget* m_hero = nullptr;
 	QWidget* m_hero_container = nullptr;
+	/// ArnaSX2 PS Hub: the bar that switches the library between consoles (All / PS1 / PS2 / PS4 / PS5).
+	QWidget* m_hub_bar = nullptr;
+	QToolButton* m_hub_chips[5] = {};
+	void updateHubCounts();
 	bool m_console_active = false;
 	void applyConsoleLayout();
 

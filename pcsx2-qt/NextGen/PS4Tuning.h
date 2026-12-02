@@ -66,6 +66,36 @@ namespace PS4Tuning
 	/// Returns the number of files copied; @p summary explains the result for the player.
 	int ImportSystemFiles(const QString& from, QString* summary);
 
+	/// A per-game compatibility switch shown in Game Settings (PS4 and PS5 have different ones).
+	struct Option
+	{
+		const char* key;   // stable id, also the settings key suffix
+		const char* label; // short name for the player
+		const char* tip;   // when to use it
+		bool default_on;
+	};
+	/// The switches for PS4 (@p ps5 false) or PS5 games on this PC. Defaults depend on the PC:
+	/// the Intel fix is on when the CPU is not an AMD one, crash protection is on for PS5 on Windows.
+	std::vector<Option> Options(bool ps5);
+	bool GetOption(const QString& title_id, bool ps5, const char* key);
+	void SetOption(const QString& title_id, const char* key, bool on);
+	/// True when this PC's CPU has AMD's SSE4a instructions, like the PS4/PS5's own CPU.
+	bool HostCpuIsAmd();
+
+	/// Where ArnaSX2 keeps what the emulator printed during the last run (for crash help and reports).
+	QString RunLogPath(bool ps5);
+	/// What went wrong according to a run's log, in plain words. `crashed` is false for a clean log.
+	struct Diagnosis
+	{
+		bool crashed = false;
+		QString headline; // one line for the player
+		QString detail;   // the log's own error line(s)
+		QString advice;   // what to try, may be empty
+	};
+	Diagnosis DiagnoseLog(bool ps5, const QString& log_text);
+	/// The last @p max_lines lines of the last PS4/PS5 run (ArnaSX2's capture plus shadPS4's own log).
+	QString RunLogTail(bool ps5, int max_lines);
+
 	/// shadPS4's input_config/default.ini built from ArnaSX2's controller 1 setup (keyboard keys,
 	/// controller buttons, stick deadzone). Exposed for tests.
 	QString ShadPS4InputConfig();
@@ -73,6 +103,8 @@ namespace PS4Tuning
 	/// KytyPS5 has no settings files; ArnaSX2's choices go on its command line instead:
 	/// full screen, shader cache, no splash/notice screens, plus the game's profile.
 	QStringList PS5Arguments(const QString& title_id);
+	/// The same, for a given CPU kind (exposed for tests).
+	QStringList PS5ArgumentsFor(const QString& title_id, bool host_is_amd, bool windows);
 
 	/// Writes config.json, the game's profile and its patch set. Call right before starting a PS4 game.
 	/// Returns false (with @p error) only when the user folder can't be written.

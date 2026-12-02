@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0+
 
 #include "ProblemReport.h"
+
+#include "NextGen/PS4Tuning.h"
 #include "ArnaUpdater.h"
 #include "QtUtils.h"
 
@@ -145,6 +147,14 @@ void ProblemReport::Show(QWidget* parent, const QString& game_title, const QStri
 		out.write(QStringLiteral("ArnaSX2 problem report %1\n\n%2\nWhat happened:\n%3\n\n---- end of emulog.txt ----\n%4\n")
 					  .arg(stamp, facts, what->toPlainText(), LogTail(400))
 					  .toUtf8());
+		// PS4/PS5 games run in their own emulators; their last run's output names the exact error.
+		out.write(QStringLiteral("\nCPU: %1\n").arg(PS4Tuning::HostCpuIsAmd() ? QStringLiteral("AMD (has SSE4a)") : QStringLiteral("not AMD (no SSE4a)")).toUtf8());
+		for (const bool ps5 : {false, true})
+		{
+			const QString tail = PS4Tuning::RunLogTail(ps5, 300);
+			if (!tail.isEmpty())
+				out.write(QStringLiteral("\n---- last %1 run ----\n%2\n").arg(ps5 ? QStringLiteral("PS5 (KytyPS5)") : QStringLiteral("PS4 (shadPS4)"), tail).toUtf8());
+		}
 		out.close();
 	}
 

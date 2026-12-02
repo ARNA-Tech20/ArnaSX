@@ -144,6 +144,14 @@ QPushButton#arnaHeroPlay:hover { background: #FFB840; }
 QPushButton#arnaHeroPlay:pressed { background: #E0901A; }
 QToolButton#arnaHeroMore { background: rgba(255,255,255,0.10); color: #FFFFFF; border: 1px solid rgba(255,255,255,0.14); border-radius: 22px; font-size: 18px; font-weight: 700; }
 QToolButton#arnaHeroMore:hover { background: rgba(255,255,255,0.18); }
+QPushButton#arnaHeroSecondary { background: rgba(255,255,255,0.10); color: #FFFFFF; border: 1px solid rgba(255,255,255,0.14); border-radius: 22px; padding: 0 20px; font-size: 14px; font-weight: 600; }
+QPushButton#arnaHeroSecondary:hover { background: rgba(255,255,255,0.18); }
+
+/* PS Hub bar: one library for every console */
+#arnaHubBrand { color: #F5A524; font-size: 15px; font-weight: 800; letter-spacing: 2px; }
+QToolButton#arnaHubChip { background: rgba(255,255,255,0.06); color: #B4BAD6; border: 1px solid rgba(255,255,255,0.10); border-radius: 15px; padding: 5px 16px; font-weight: 600; }
+QToolButton#arnaHubChip:hover { background: rgba(255,255,255,0.12); color: #FFFFFF; }
+QToolButton#arnaHubChip:checked { background: #F5A524; color: #12131C; border-color: #F5A524; }
 )QSS";
 } // namespace
 

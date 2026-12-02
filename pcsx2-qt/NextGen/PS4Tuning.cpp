@@ -22,7 +22,14 @@
 #include <QtCore/QXmlStreamReader>
 #include <QtWidgets/QApplication>
 
+#ifdef _MSC_VER
+#include <intrin.h>
+#elif defined(__x86_64__) || defined(__i386__)
+#include <cpuid.h>
+#endif
+
 #include <algorithm>
+#include <cstring>
 #include <map>
 #include <mutex>
 #include <optional>
@@ -622,11 +629,110 @@ namespace PS4Tuning
 		return ini;
 	}
 
-	QStringList PS5Arguments(const QString& title_id)
+	bool HostCpuIsAmd()
 	{
+		// CPUID 0x80000001 ECX bit 6: SSE4a, which only AMD CPUs have. PS4 and PS5 games are built for
+		// an AMD CPU and may use it; on other CPUs the emulators have to patch or trap those instructions.
+		static const bool amd = []() {
+#if defined(_M_X86) || defined(__x86_64__) || defined(_M_X64)
+#ifdef _MSC_VER
+			int r[4] = {};
+			__cpuid(r, static_cast<int>(0x80000000u));
+			if (static_cast<unsigned>(r[0]) < 0x80000001u)
+				return false;
+			__cpuid(r, static_cast<int>(0x80000001u));
+			return (r[2] & (1 << 6)) != 0;
+#else
+			unsigned a = 0, b = 0, c = 0, d = 0;
+			if (!__get_cpuid(0x80000001u, &a, &b, &c, &d))
+				return false;
+			return (c & (1u << 6)) != 0;
+#endif
+#else
+			return false;
+#endif
+		}();
+		return amd;
+	}
+
+	static bool IsWindowsHost()
+	{
+#ifdef _WIN32
+		return true;
+#else
+		return false;
+#endif
+	}
+
+	static std::vector<Option> OptionsFor(bool ps5, bool host_is_amd, bool windows)
+	{
+		std::vector<Option> o;
+		if (ps5)
+		{
+			o.push_back({"IntelFix", "Intel CPU fix",
+				"PS5 games are made for an AMD CPU. On an Intel CPU this rewrites the AMD-only instructions so the game "
+				"does not crash on them. Ticked for you when your CPU is not AMD.",
+				!host_is_amd});
+			if (windows)
+				o.push_back({"CrashGuard", "Crash protection (Windows)",
+					"Protects a small area of memory games rely on that Windows otherwise overwrites. Prevents random "
+					"crashes in some games; costs a little speed.",
+					true});
+			o.push_back({"AccurateTextures", "Accurate textures",
+				"Fixes missing textures and wrong transparency in some games. Slower.", false});
+			o.push_back({"HiddenObjects", "Hide what should be hidden",
+				"Fixes lights or objects showing through walls. Costs some speed.", false});
+			o.push_back({"FixSpeed", "Fix game running too fast", "Runs the game clock at the PS5's own rate.", false});
+			o.push_back({"Psn", "Pretend to be signed in to PSN",
+				"For games that stop at a sign-in or network check. Nothing is sent online.", false});
+			o.push_back({"PlayGo", "Game says it is still installing",
+				"Tells the game all of its data is already installed.", false});
+		}
+		else if (windows)
+		{
+			o.push_back({"CrashGuard", "Crash protection (Windows)",
+				"Protects a small area of memory games rely on that Windows otherwise overwrites. Try it when a game "
+				"crashes at random; costs a little speed.",
+				false});
+		}
+		return o;
+	}
+
+	std::vector<Option> Options(bool ps5) { return OptionsFor(ps5, HostCpuIsAmd(), IsWindowsHost()); }
+
+	static std::string OptionKey(const QString& title_id, const char* key)
+	{
+		return "NextGenOpt_" + std::string(key) + "_" + title_id.toStdString();
+	}
+
+	static bool GetOptionWith(const QString& title_id, const std::vector<Option>& options, const char* key)
+	{
+		for (const Option& o : options)
+		{
+			if (std::strcmp(o.key, key) == 0)
+				return Host::GetBaseBoolSettingValue(SECTION, OptionKey(title_id, key).c_str(), o.default_on);
+		}
+		return false; // not offered on this PC
+	}
+
+	bool GetOption(const QString& title_id, bool ps5, const char* key) { return GetOptionWith(title_id, Options(ps5), key); }
+
+	void SetOption(const QString& title_id, const char* key, bool on)
+	{
+		Host::SetBaseBoolSettingValue(SECTION, OptionKey(title_id, key).c_str(), on);
+		Host::CommitBaseSettingChanges();
+	}
+
+	QStringList PS5Arguments(const QString& title_id) { return PS5ArgumentsFor(title_id, HostCpuIsAmd(), IsWindowsHost()); }
+
+	QStringList PS5ArgumentsFor(const QString& title_id, bool host_is_amd, bool windows)
+	{
+		const std::vector<Option> options = OptionsFor(true, host_is_amd, windows);
+		const auto on = [&](const char* key) { return GetOptionWith(title_id, options, key); };
 		// Flags of the pinned KytyPS5 build (see its --help); an unknown flag stops it, so keep this in step.
-		QStringList args{QStringLiteral("--shader-cache"), QStringLiteral("--no-splash"), QStringLiteral("--skip-notice-screen"),
-			QStringLiteral("--hide-cursor")};
+		// No --skip-notice-screen: a real PS5 shows a game's notices on first start, and games are tested
+		// that way, so ArnaSX2 keeps the console's behaviour.
+		QStringList args{QStringLiteral("--shader-cache"), QStringLiteral("--no-splash"), QStringLiteral("--hide-cursor")};
 		if (FullScreen())
 			args << QStringLiteral("--fullscreen");
 		switch (GetProfile(title_id))
@@ -640,7 +746,141 @@ namespace PS4Tuning
 			default:
 				break;
 		}
+		// Compatibility switches (names from the KytyPS5 launcher: "Intel CPU compatibility",
+		// "Windows SysV red zone crash protection", ...). Needs proper testing per game.
+		if (on("IntelFix"))
+			args << QStringLiteral("--amd-cpu");
+		if (windows && on("CrashGuard"))
+			args << QStringLiteral("--redzone");
+		if (on("AccurateTextures"))
+			args << QStringLiteral("--sync-raw-image-buffers");
+		if (on("HiddenObjects"))
+			args << QStringLiteral("--occlusion-queries");
+		if (on("FixSpeed"))
+			args << QStringLiteral("--guest-tsc");
+		if (on("Psn"))
+			args << QStringLiteral("--emulate-psn");
+		if (on("PlayGo"))
+			args << QStringLiteral("--playgo-hack");
 		return args;
+	}
+
+	QString RunLogPath(bool ps5)
+	{
+		const QString dir = NextGenGames::WorkingDirectory(ps5 ? NextGenGames::Platform::PS5 : NextGenGames::Platform::PS4);
+		return dir.isEmpty() ? QString() : QDir(dir).filePath(QStringLiteral("arnasx2-last-run.log"));
+	}
+
+	static QString FileTail(const QString& path, int max_lines)
+	{
+		QFile f(path);
+		if (path.isEmpty() || !f.open(QIODevice::ReadOnly))
+			return {};
+		const qint64 keep = 256 * 1024;
+		if (f.size() > keep)
+			f.seek(f.size() - keep);
+		const QStringList lines = QString::fromUtf8(f.readAll()).split(QLatin1Char('\n'));
+		return lines.mid(std::max<qsizetype>(0, lines.size() - max_lines)).join(QLatin1Char('\n'));
+	}
+
+	QString RunLogTail(bool ps5, int max_lines)
+	{
+		QString out = FileTail(RunLogPath(ps5), max_lines);
+		if (!ps5)
+		{
+			// shadPS4 keeps its real log in user/log/shad_log.txt; its console output is only part of it.
+			const QString shad = FileTail(QDir(UserDir()).filePath(QStringLiteral("log/shad_log.txt")), max_lines);
+			if (!shad.isEmpty())
+				out += QStringLiteral("\n---- shad_log.txt ----\n") + shad;
+		}
+		return out;
+	}
+
+	Diagnosis DiagnoseLog(bool ps5, const QString& log_text)
+	{
+		Diagnosis d;
+		const QStringList lines = log_text.split(QLatin1Char('\n'));
+		const auto find_last = [&lines](const QString& needle) {
+			for (qsizetype i = lines.size() - 1; i >= 0; i--)
+			{
+				if (lines[i].contains(needle, Qt::CaseInsensitive))
+					return i;
+			}
+			return static_cast<qsizetype>(-1);
+		};
+		const auto context = [&lines](qsizetype at, int count) {
+			QStringList out;
+			for (qsizetype i = at; i < lines.size() && out.size() < count; i++)
+			{
+				if (!lines[i].trimmed().isEmpty())
+					out << lines[i].trimmed();
+			}
+			return out.join(QLatin1Char('\n'));
+		};
+		const QString engine = ps5 ? QStringLiteral("PS5") : QStringLiteral("PS4");
+
+		// The graphics card first: its errors usually cause whatever else is logged after them.
+		struct Marker
+		{
+			const char* text;
+			const char* headline;
+			const char* advice;
+		};
+		static const Marker gpu[] = {
+			{"VK_ERROR_DEVICE_LOST", "The graphics driver crashed while the game was running.",
+				"Update your graphics driver (AMD, NVIDIA or Intel). If it keeps happening, pick Fix Glitches in Game Settings."},
+			{"ERROR_OUT_OF_DEVICE_MEMORY", "The graphics card ran out of memory.",
+				"Close other programs and games first. This game may need a graphics card with more memory."},
+			{"ERROR_OUT_OF_HOST_MEMORY", "The PC ran out of memory.", "Close other programs first."},
+			{"ERROR_INCOMPATIBLE_DRIVER", "The graphics driver is too old for this emulator.", "Update your graphics driver."},
+			{"No suitable Vulkan", "No graphics card that supports Vulkan was found.", "Update your graphics driver."},
+		};
+		for (const Marker& m : gpu)
+		{
+			const qsizetype at = find_last(QString::fromLatin1(m.text));
+			if (at >= 0)
+				return {true, QString::fromLatin1(m.headline), context(at, 2), QString::fromLatin1(m.advice)};
+		}
+
+		if (ps5)
+		{
+			qsizetype at = find_last(QStringLiteral("cannot safely trap"));
+			if (at >= 0)
+				return {true, QStringLiteral("The game used an AMD-only CPU instruction in a way the PS5 engine cannot handle on this CPU yet."),
+					context(at, 2), QStringLiteral("In Game Settings, tick Intel CPU fix and Crash protection. If both are already on, this game needs a fix in the engine: send a report.")};
+			at = find_last(QStringLiteral("--- Fatal Error ---"));
+			if (at >= 0)
+			{
+				const QString text = context(at + 1, 4);
+				if (text.contains(QStringLiteral("Not implemented"), Qt::CaseInsensitive))
+					return {true, QStringLiteral("The game needs a console feature the PS5 engine does not have yet."), text,
+						QStringLiteral("Settings cannot fix this one. Send a report: the line above says exactly what to add.")};
+				return {true, QStringLiteral("The PS5 engine stopped on an error."), text,
+					QStringLiteral("Try Fix Glitches in Game Settings. If it still stops, send a report.")};
+			}
+			at = find_last(QStringLiteral("--- Guest fault context ---"));
+			if (at >= 0)
+				return {true, QStringLiteral("The game itself crashed (it read or ran memory it should not have)."), context(at, 3),
+					QStringLiteral("In Game Settings, tick Crash protection, and Intel CPU fix if your CPU is not AMD. If it still crashes, send a report.")};
+		}
+		else
+		{
+			static const char* fatal[] = {"Assertion Failed", "Unreachable code", "<Critical>", "Unhandled exception", "Access violation"};
+			for (const char* needle : fatal)
+			{
+				const qsizetype at = find_last(QString::fromLatin1(needle));
+				if (at < 0)
+					continue;
+				const QString text = context(at, 3);
+				if (text.contains(QStringLiteral("sys_modules"), Qt::CaseInsensitive) || text.contains(QStringLiteral(".sprx"), Qt::CaseInsensitive))
+					return {true, QStringLiteral("The game needs a PS4 system file that is missing."), text,
+						QStringLiteral("Import your PS4 system files (PS4 & PS5 menu > Import PS4 System Files).")};
+				return {true, QStringLiteral("The PS4 engine stopped on an error."), text,
+					QStringLiteral("Try Fix Glitches in Game Settings, and untick game patches made for another game version. If it still stops, send a report.")};
+			}
+		}
+		Q_UNUSED(engine);
+		return d;
 	}
 
 	bool PrepareLaunch(const QString& title_id, const QString& app_version, QString* error)
@@ -687,7 +927,10 @@ namespace PS4Tuning
 			{QStringLiteral("readback_linear_images_enabled"), profile == Profile::Accurate},
 			{QStringLiteral("fast_shader_math"), profile == Profile::Speed},
 		};
-		MergeJson(QDir(user).filePath(QStringLiteral("custom_configs/%1.json").arg(title_id)), {{QStringLiteral("GPU"), gpu}});
+		// "Windows Guest Red Zone Protection" in shadPS4's own settings; off unless the player ticks it.
+		const QJsonObject general{{QStringLiteral("redzone_patches"), GetOption(title_id, false, "CrashGuard")}};
+		MergeJson(QDir(user).filePath(QStringLiteral("custom_configs/%1.json").arg(title_id)),
+			{{QStringLiteral("GPU"), gpu}, {QStringLiteral("General"), general}});
 
 		// 3. Patches: shadPS4 looks in every folder under user/patches for a files.json and applies the first
 		//    file in it that lists the game. ArnaSX2 writes one folder per patch file it uses ("ArnaSX2-1",

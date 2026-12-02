@@ -5,10 +5,13 @@
 #include "NextGenGames.h"
 #include "PS4Tuning.h"
 
+#include "Tools/ProblemReport.h"
+
 #include "QtHost.h"
 #include "QtUtils.h"
 
 #include "pcsx2/GameList.h"
+#include "pcsx2/Host.h"
 #include "pcsx2/VMManager.h"
 
 #include "MainWindow.h"
@@ -122,7 +125,7 @@ namespace
 		}
 		QDialog dlg(parent);
 		dlg.setWindowTitle(tr("%1 — Game Settings").arg(g.title));
-		dlg.resize(620, 640);
+		dlg.resize(640, ps4 ? 700 : 520);
 		QVBoxLayout* root = new QVBoxLayout(&dlg);
 
 		QLabel* perf = new QLabel(tr("<b>Performance</b>"), &dlg);
@@ -144,6 +147,23 @@ namespace
 			rb->setChecked(pr.p == current);
 			group->addButton(rb, static_cast<int>(pr.p));
 			root->addWidget(rb);
+		}
+
+		// Compatibility switches: what helps when a game crashes or looks wrong.
+		const std::vector<PS4Tuning::Option> options = PS4Tuning::Options(!ps4);
+		std::vector<QCheckBox*> option_boxes;
+		if (!options.empty())
+		{
+			root->addSpacing(10);
+			root->addWidget(new QLabel(tr("<b>Compatibility</b> — try these when the game crashes or looks wrong"), &dlg));
+			for (const PS4Tuning::Option& o : options)
+			{
+				QCheckBox* cb = new QCheckBox(tr(o.label) + (o.default_on ? tr("  (recommended on this PC)") : QString()), &dlg);
+				cb->setToolTip(tr(o.tip));
+				cb->setChecked(PS4Tuning::GetOption(g.title_id, !ps4, o.key));
+				root->addWidget(cb);
+				option_boxes.push_back(cb);
+			}
 		}
 
 		root->addSpacing(10);
@@ -187,6 +207,9 @@ namespace
 		ll->addStretch(1);
 		scroll->setWidget(list);
 		root->addWidget(scroll, 1);
+		scroll->setVisible(ps4);
+		if (!ps4)
+			root->addStretch(1);
 
 		QDialogButtonBox* bb = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel | QDialogButtonBox::RestoreDefaults, &dlg);
 		root->addWidget(bb);
@@ -196,10 +219,14 @@ namespace
 			group->button(static_cast<int>(PS4Tuning::Profile::Balanced))->setChecked(true);
 			for (size_t i = 0; i < boxes.size(); i++)
 				boxes[i].first->setChecked(patches[i].recommended);
+			for (size_t i = 0; i < option_boxes.size(); i++)
+				option_boxes[i]->setChecked(options[i].default_on);
 		});
 		if (dlg.exec() != QDialog::Accepted)
 			return;
 		PS4Tuning::SetProfile(g.title_id, static_cast<PS4Tuning::Profile>(group->checkedId()));
+		for (size_t i = 0; i < option_boxes.size(); i++)
+			PS4Tuning::SetOption(g.title_id, options[i].key, option_boxes[i]->isChecked());
 		QStringList keys;
 		for (const auto& [cb, key] : boxes)
 		{
@@ -214,7 +241,8 @@ namespace
 	struct Running
 	{
 		qint64 pid = 0;
-		QString title_id, title;
+		QString title_id, title, dir;
+		bool ps5 = false;
 		QElapsedTimer time;
 		QTimer* poll = nullptr;
 	};
@@ -249,6 +277,27 @@ namespace
 			s_running.poll->stop();
 		if (g_main_window)
 			g_main_window->refreshGameList(false, false); // shows the new play time in the main library
+
+		// When the emulator's own output shows it stopped on an error, say what it was in plain words
+		// and offer the next step, instead of the game just vanishing.
+		const PS4Tuning::Diagnosis why = PS4Tuning::DiagnoseLog(s_running.ps5, PS4Tuning::RunLogTail(s_running.ps5, 400));
+		if (!why.crashed)
+			return;
+		QMessageBox box(g_main_window);
+		box.setIcon(QMessageBox::Warning);
+		box.setWindowTitle(tr("%1 stopped").arg(s_running.title));
+		box.setText(why.headline);
+		box.setInformativeText(why.advice);
+		box.setDetailedText(why.detail);
+		QPushButton* settings = box.addButton(tr("Game Settings"), QMessageBox::ActionRole);
+		QPushButton* report = box.addButton(tr("Report a Problem"), QMessageBox::ActionRole);
+		box.addButton(QMessageBox::Close);
+		box.exec();
+		const QString dir = s_running.dir;
+		if (box.clickedButton() == settings)
+			NextGenWindow::ShowGameSettings(g_main_window, dir);
+		else if (box.clickedButton() == report)
+			ProblemReport::Show(g_main_window, s_running.title, s_running.title_id);
 	}
 
 	class NextGenLibrary final : public QWidget
@@ -556,6 +605,21 @@ void NextGenWindow::Play(QWidget* parent, const QString& game_dir)
 	proc.setArguments(args);
 	proc.setWorkingDirectory(WorkingDirectory(g.platform));
 	proc.setProcessEnvironment(CleanEnvironment());
+	// Keep what the emulator prints: it names the exact error when a game stops. Both streams append to
+	// one fresh file (append keeps the two from overwriting each other).
+	const bool ps5 = g.platform == Platform::PS5;
+	const QString log = PS4Tuning::RunLogPath(ps5);
+	if (!log.isEmpty())
+	{
+		QFile fresh(log);
+		if (fresh.open(QIODevice::WriteOnly | QIODevice::Truncate))
+		{
+			fresh.write(QStringLiteral("ArnaSX2 run of %1 [%2]\n%3 %4\n\n").arg(g.title, g.title_id, exe, args.join(QLatin1Char(' '))).toUtf8());
+			fresh.close();
+			proc.setStandardOutputFile(log, QIODevice::Append);
+			proc.setStandardErrorFile(log, QIODevice::Append);
+		}
+	}
 	qint64 pid = 0;
 	if (!proc.startDetached(&pid) || pid <= 0)
 	{
@@ -565,6 +629,8 @@ void NextGenWindow::Play(QWidget* parent, const QString& game_dir)
 	s_running.pid = pid;
 	s_running.title_id = g.title_id;
 	s_running.title = g.title;
+	s_running.dir = g.dir;
+	s_running.ps5 = ps5;
 	s_running.time.start();
 	if (!s_running.poll)
 	{
@@ -580,11 +646,39 @@ void NextGenWindow::ShowGameSettings(QWidget* parent, const QString& game_dir)
 		ShowGameSettingsFor(parent, *g);
 }
 
+void NextGenWindow::ImportPS4SystemFiles(QWidget* parent)
+{
+	const QString dir = QFileDialog::getExistingDirectory(parent, tr("Folder with the system files dumped from your PS4"));
+	if (dir.isEmpty())
+		return;
+	QString summary;
+	PS4Tuning::ImportSystemFiles(dir, &summary);
+	QMessageBox::information(parent, QStringLiteral("ArnaSX2"), summary);
+}
+
+void NextGenWindow::UpdatePS4Patches(QWidget* parent)
+{
+	QString summary;
+	QApplication::setOverrideCursor(Qt::WaitCursor);
+	PS4Tuning::UpdatePatches(&summary);
+	QApplication::restoreOverrideCursor();
+	QMessageBox::information(parent, QStringLiteral("ArnaSX2"), summary);
+}
+
 void NextGenWindow::RegisterWithGameList()
 {
 	GameList::SetExtraEntryProvider([]() {
 		std::vector<GameList::Entry> out;
-		for (const Game& g : Scan(Folders()))
+		// PS4/PS5 game folders are looked for in the PS4 & PS5 folders and in the library's own game
+		// folders, so one "Add Game Folder" covers every console.
+		QStringList roots = Folders();
+		for (const char* key : {"Paths", "RecursivePaths"})
+		{
+			for (const std::string& dir : Host::GetBaseStringListSetting("GameList", key))
+				roots << QString::fromStdString(dir);
+		}
+		roots.removeDuplicates();
+		for (const Game& g : Scan(roots))
 		{
 			GameList::Entry e;
 			e.type = g.platform == Platform::PS4 ? GameList::EntryType::PS4Game : GameList::EntryType::PS5Game;

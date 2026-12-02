@@ -188,6 +188,29 @@ jobs:
             echo "::warning::PS1 engine NOT bundled"
           fi
 
+      - name: Bundle the PS4 and PS5 emulators (shadPS4, KytyPS5)
+        run: |
+          # Same pinned versions as the Windows build (windows_build_qt.yml); unmodified official
+          # Linux builds, GPL-2.0. Best effort: a failed download only leaves that engine out.
+          fetch() { for try in 1 2 3; do curl -fsSL -o "$2" "$1" && return 0; sleep $((10 * try)); done; return 1; }
+          shad=https://github.com/shadps4-emu/shadPS4/releases/download/v.0.21.0/shadps4-linux-sdl-0.21.0.zip
+          kyty=https://github.com/KytyPS5/KytyPS5/releases/download/KytyPS5-2026-11-30-8b857b3/KytyPS5-2026-11-30-8b857b3-Linux-x86_64.tar.gz
+          if fetch "$shad" /tmp/shadps4.zip; then
+            mkdir -p build/bin/ps4 && unzip -o -q /tmp/shadps4.zip -d build/bin/ps4
+            chmod +x build/bin/ps4/*.AppImage
+            printf 'shadPS4 v0.21.0, unmodified official Linux build from %s. GPL-2.0. Source: https://github.com/shadps4-emu/shadPS4\n' "$shad" > build/bin/ps4/ArnaSX2-bundled-license.txt
+            ls -la build/bin/ps4
+          else
+            echo "::warning::PS4 engine NOT bundled"
+          fi
+          if fetch "$kyty" /tmp/kyty.tar.gz; then
+            mkdir -p build/bin/ps5 && tar -xzf /tmp/kyty.tar.gz -C build/bin/ps5
+            printf 'KytyPS5 2026-11-30-8b857b3, unmodified official Linux build from %s. GPL-2.0. Source: https://github.com/KytyPS5/KytyPS5\n' "$kyty" > build/bin/ps5/ArnaSX2-bundled-license.txt
+            ls -la build/bin/ps5 | head
+          else
+            echo "::warning::PS5 engine NOT bundled"
+          fi
+
       - name: Package AppImage
         if: inputs.buildAppImage == true
         env:

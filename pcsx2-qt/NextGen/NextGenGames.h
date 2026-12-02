@@ -43,6 +43,10 @@ namespace NextGenGames
 
 	/// The bundled emulator for @p platform (ps4/ or ps5/ next to ArnaSX2), or empty when missing.
 	QString EmulatorPath(Platform platform);
+	/// The folder the emulator runs in and keeps its data in. Windows: next to its exe (portable, as
+	/// shipped). Linux: ArnaSX2's data folder, because the AppImage's own folder is read-only.
+	/// For PS4 the folder holds "user", which makes shadPS4 keep everything there.
+	QString WorkingDirectory(Platform platform);
 	/// Command-line arguments that start @p game in its emulator.
 	QStringList LaunchArguments(const Game& game);
 } // namespace NextGenGames

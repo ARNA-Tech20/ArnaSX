@@ -1,82 +1,103 @@
-name: 🔄 Sync from upstream PCSX2
+name: 🔄 Monthly PCSX2 update
 
-# ArnaSX2: pulls new PCSX2 commits into this repo every week. The upstream diff since the last
-# synced commit is applied with a 3-way merge; .github/ is never touched, so ArnaSX2's own workflows stay.
-# On a clean merge it commits, pushes and starts a new build. On a conflict it stops and lists the files
-# that need a manual merge; nothing is pushed.
+# Once a month, merges the newest PCSX2 (https://github.com/PCSX2/pcsx2) into ArnaSX2 on the branch
+# "upstream-sync" and opens a pull request in this repository, which the build checks. Nothing reaches
+# master until Ricky merges it. When the merge has conflicts, an issue lists the files to fix instead.
+# Nothing is ever posted to the PCSX2 project itself.
+
 on:
   schedule:
-    - cron: "17 19 * * 5"
+    - cron: "17 3 2 * *" # 03:17 UTC on the 2nd of each month (11:17 Malaysia time)
   workflow_dispatch:
 
 permissions:
   contents: write
-  actions: write
+  pull-requests: write
+  issues: write
 
 concurrency:
-  group: upstream-sync
+  group: arnasx2-upstream-sync
   cancel-in-progress: false
 
 jobs:
   sync:
+    name: Merge PCSX2 master
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 30
+    env:
+      # A personal access token (secret RELEASE_TOKEN) lets the pull request start the build check and can
+      # push changes to workflow files (it needs Contents, Pull requests, Issues and Workflows: read & write).
+      GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
     steps:
-      - uses: actions/checkout@v7
+      - name: Checkout ArnaSX2
+        uses: actions/checkout@v7
         with:
-          fetch-depth: 1
+          ref: master
+          fetch-depth: 0
+          token: ${{ secrets.RELEASE_TOKEN || github.token }}
 
-      - name: Fetch upstream
-        id: fetch
+      - name: Merge PCSX2 master
+        id: merge
         run: |
-          set -euo pipefail
-          source .github/arnasx2-upstream.env
-          echo "Upstream: $UPSTREAM_REPO ($UPSTREAM_BRANCH), last synced $UPSTREAM_BASE"
-          git remote add upstream "https://github.com/$UPSTREAM_REPO.git"
-          git fetch --no-tags --depth=1 upstream "$UPSTREAM_BRANCH"
-          git fetch --no-tags --depth=1 upstream "$UPSTREAM_BASE"
-          NEW=$(git rev-parse "refs/remotes/upstream/$UPSTREAM_BRANCH")
-          echo "base=$UPSTREAM_BASE" >> "$GITHUB_OUTPUT"
-          echo "new=$NEW" >> "$GITHUB_OUTPUT"
-          if [ "$NEW" = "$UPSTREAM_BASE" ]; then
-            echo "Already up to date with $UPSTREAM_REPO." | tee -a "$GITHUB_STEP_SUMMARY"
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "changed=true" >> "$GITHUB_OUTPUT"
+          git config user.name "ArnaSX2 update bot"
+          git config user.email "ARNA-Tech20@users.noreply.github.com"
+          git remote add upstream https://github.com/PCSX2/pcsx2.git
+          git fetch --no-tags upstream master
+          behind=$(git rev-list --count HEAD..upstream/master)
+          echo "behind=$behind" >> "$GITHUB_OUTPUT"
+          if [ "$behind" = "0" ]; then
+            echo "ArnaSX2 already has every PCSX2 change."
+            exit 0
           fi
+          git switch -C upstream-sync
+          if git merge --no-edit --no-ff upstream/master -m "Merge PCSX2 master ($(date -u +%Y-%m-%d))"; then
+            echo "result=merged" >> "$GITHUB_OUTPUT"
+          else
+            git diff --name-only --diff-filter=U > /tmp/conflicts.txt
+            git merge --abort
+            echo "result=conflict" >> "$GITHUB_OUTPUT"
+          fi
+          git log --oneline --no-merges master..upstream/master | head -60 > /tmp/changes.txt || true
 
-      - name: Apply upstream changes (3-way)
-        if: steps.fetch.outputs.changed == 'true'
+      - name: Open or update the pull request
+        if: steps.merge.outputs.result == 'merged'
         run: |
-          set -uo pipefail
-          BASE=${{ steps.fetch.outputs.base }}
-          NEW=${{ steps.fetch.outputs.new }}
-          git config user.name "ArnaSX2 Sync Bot"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git diff --binary "$BASE" "$NEW" -- . ':(exclude).github' > /tmp/upstream.patch
-          echo "Upstream patch: $(wc -l < /tmp/upstream.patch) lines, $(git diff --name-only "$BASE" "$NEW" -- . ':(exclude).github' | wc -l) files"
-          if [ ! -s /tmp/upstream.patch ]; then
-            echo "Only .github changed upstream; recording the new base." | tee -a "$GITHUB_STEP_SUMMARY"
-          elif ! git apply --3way --index --whitespace=nowarn /tmp/upstream.patch; then
-            {
-              echo "## ⚠️ Upstream sync needs a manual merge"
-              echo
-              echo "Upstream range: \`$BASE..$NEW\`. Nothing was pushed. Files with conflicts:"
-              echo
-              git diff --name-only --diff-filter=U | sed 's/^/- /'
-              echo
-              echo "Ask Claude (or merge by hand) to resolve these, then update UPSTREAM_BASE in .github/arnasx2-upstream.env."
-            } | tee -a "$GITHUB_STEP_SUMMARY"
+          if ! git push --force origin upstream-sync; then
+            echo "::error::Push failed. If the update changes workflow files, RELEASE_TOKEN needs the Workflows permission."
+            gh issue create --title "Monthly PCSX2 update could not be pushed" --body "The merge worked, but pushing the branch was refused. If PCSX2 changed files under .github/workflows, the RELEASE_TOKEN secret needs the **Workflows: Read and write** permission. Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
             exit 1
           fi
-          sed -i "s/^UPSTREAM_BASE=.*/UPSTREAM_BASE=$NEW/" .github/arnasx2-upstream.env
-          git add -A
-          git commit -q -m "Sync upstream PCSX2 ${NEW:0:9}" -m "Upstream range: $BASE..$NEW (applied by the weekly sync workflow)."
-          git push origin HEAD:${{ github.ref_name }}
-          echo "Synced PCSX2 up to $NEW." | tee -a "$GITHUB_STEP_SUMMARY"
+          {
+            echo "ArnaSX2 is ${{ steps.merge.outputs.behind }} PCSX2 commits behind. This merges them without conflicts."
+            echo
+            echo "Merge after the build check passes and a quick play test. Newest PCSX2 changes (up to 60):"
+            echo
+            echo '```'
+            cat /tmp/changes.txt
+            echo '```'
+          } > /tmp/body.md
+          existing=$(gh pr list --head upstream-sync --state open --json number --jq '.[0].number')
+          if [ -n "$existing" ]; then
+            gh pr edit "$existing" --body-file /tmp/body.md
+            echo "Updated pull request #$existing"
+          else
+            gh pr create --base master --head upstream-sync --title "Monthly PCSX2 update ($(date -u +%Y-%m))" --body-file /tmp/body.md
+          fi
 
-      - name: Start a new build
-        if: steps.fetch.outputs.changed == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh workflow run windows_build_matrix.yml --ref ${{ github.ref_name }}
+      - name: Report conflicts
+        if: steps.merge.outputs.result == 'conflict'
+        run: |
+          title="Monthly PCSX2 update needs help: merge conflicts"
+          {
+            echo "PCSX2's newest changes (${{ steps.merge.outputs.behind }} commits) clash with ArnaSX2's own changes in these files:"
+            echo
+            sed 's/^/- `/; s/$/`/' /tmp/conflicts.txt
+            echo
+            echo "Nothing was changed. Ask Claude to merge PCSX2 master and resolve these. Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          } > /tmp/body.md
+          existing=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body-file /tmp/body.md
+          else
+            gh issue create --title "$title" --body-file /tmp/body.md
+          fi

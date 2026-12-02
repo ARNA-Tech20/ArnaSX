@@ -145,6 +145,8 @@ MainWindow::MainWindow()
 {
 	pxAssert(!g_main_window);
 	g_main_window = this;
+	// ArnaSX2: PS4/PS5 games from the PS4 & PS5 game folders appear in the library too.
+	NextGenWindow::RegisterWithGameList();
 }
 
 MainWindow::~MainWindow()
@@ -1933,6 +1935,13 @@ void MainWindow::onGameListEntryActivated()
 		return;
 	}
 
+	// ArnaSX2: PS4/PS5 games open in their own emulator.
+	if (entry->IsNextGen())
+	{
+		NextGenWindow::Play(this, QString::fromStdString(entry->path));
+		return;
+	}
+
 	// ArnaSX2: PS1 games run in ArnaSX2's PS1 window, with their own quick-resume state.
 	if (entry->type == GameList::EntryType::PS1Disc)
 	{
@@ -1963,6 +1972,28 @@ void MainWindow::onGameListEntryContextMenuRequested(const QPoint& point)
 	const std::optional<GameList::Entry> entry = m_game_list_widget->getSelectedEntry();
 
 	QMenu menu;
+
+	// ArnaSX2: PS4/PS5 games have their own short menu: none of the PS2 options apply to them.
+	if (entry.has_value() && entry->IsNextGen())
+	{
+		QAction* play = menu.addAction(tr("Play"));
+		QtUtils::MarkActionAsDefault(play);
+		connect(play, &QAction::triggered, [this, entry]() { NextGenWindow::Play(this, QString::fromStdString(entry->path)); });
+		connect(menu.addAction(tr("Game Settings...")), &QAction::triggered,
+			[this, entry]() { NextGenWindow::ShowGameSettings(this, QString::fromStdString(entry->path)); });
+		menu.addSeparator();
+		connect(menu.addAction(QtUtils::GetShowInFileExplorerMessage()), &QAction::triggered,
+			[this, entry]() { QtUtils::OpenURL(this, QUrl::fromLocalFile(QString::fromStdString(entry->path))); });
+		connect(menu.addAction(tr("Set Cover Image...")), &QAction::triggered, [this, entry]() { setGameListEntryCoverImage(*entry); });
+		connect(menu.addAction(tr("Exclude From List")), &QAction::triggered,
+			[this, entry]() { getSettingsWindow()->getGameListSettingsWidget()->addExcludedPath(entry->path); });
+		if (const time_t played = GameList::GetCachedPlayedTimeForSerial(entry->serial))
+			connect(menu.addAction(tr("Reset Play Time")), &QAction::triggered, [this, entry, played]() { clearGameListEntryPlayTime(*entry, played); });
+		menu.addSeparator();
+		connect(menu.addAction(tr("PS4 && PS5 Games...")), &QAction::triggered, [this]() { NextGenWindow::Show(this); });
+		menu.exec(point);
+		return;
+	}
 
 	if (entry.has_value())
 	{
@@ -3696,6 +3727,11 @@ QString MainWindow::getDiscDevicePath(const QString& title)
 
 void MainWindow::startGameListEntry(const GameList::Entry& entry, std::optional<s32> save_slot, std::optional<bool> fast_boot, bool load_backup)
 {
+	if (entry.IsNextGen())
+	{
+		NextGenWindow::Play(this, QString::fromStdString(entry.path));
+		return;
+	}
 	if (entry.type == GameList::EntryType::PS1Disc)
 	{
 		PS1Window::Launch(this, entry.path, entry.serial, QString::fromStdString(entry.GetTitle()), save_slot == -1);

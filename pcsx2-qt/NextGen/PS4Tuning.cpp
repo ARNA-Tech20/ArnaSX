@@ -34,10 +34,12 @@ namespace PS4Tuning
 		constexpr const char* SECTION = "ArnaSX2";
 		const QString NO_PATCHES = QStringLiteral("__none__");
 
+		/// Where shadPS4 runs and keeps its "user" folder (see NextGenGames::WorkingDirectory).
 		QString PS4Root()
 		{
-			const QString exe = NextGenGames::EmulatorPath(NextGenGames::Platform::PS4);
-			return exe.isEmpty() ? QString() : QFileInfo(exe).absolutePath();
+			if (NextGenGames::EmulatorPath(NextGenGames::Platform::PS4).isEmpty())
+				return {};
+			return NextGenGames::WorkingDirectory(NextGenGames::Platform::PS4);
 		}
 
 		QJsonObject ReadJson(const QString& path)
@@ -448,6 +450,199 @@ namespace PS4Tuning
 		return sprx + font;
 	}
 
+	namespace
+	{
+		/// PCSX2 pad binding -> shadPS4 output names (one binding can feed two outputs for sticks).
+		struct PadOutput
+		{
+			const char* pcsx2;
+			const char* shad;
+		};
+		constexpr PadOutput PAD_OUTPUTS[] = {
+			{"Up", "pad_up"}, {"Down", "pad_down"}, {"Left", "pad_left"}, {"Right", "pad_right"},
+			{"Triangle", "triangle"}, {"Circle", "circle"}, {"Cross", "cross"}, {"Square", "square"},
+			{"Select", "touchpad_center"}, {"Start", "options"},
+			{"L1", "l1"}, {"L2", "l2"}, {"L3", "l3"}, {"R1", "r1"}, {"R2", "r2"}, {"R3", "r3"},
+			{"LUp", "axis_left_y_minus"}, {"LDown", "axis_left_y_plus"}, {"LLeft", "axis_left_x_minus"}, {"LRight", "axis_left_x_plus"},
+			{"RUp", "axis_right_y_minus"}, {"RDown", "axis_right_y_plus"}, {"RLeft", "axis_right_x_minus"}, {"RRight", "axis_right_x_plus"},
+		};
+
+		/// "Keyboard/Return" -> "enter". Empty when shadPS4 has no name for the key.
+		QString KeyboardName(QString key)
+		{
+			bool keypad = false;
+			if (key.startsWith(QLatin1String("Numpad")))
+			{
+				keypad = true;
+				key = key.mid(6);
+			}
+			if (keypad)
+			{
+				if (key.size() == 1 && key[0].isDigit())
+					return QStringLiteral("kp") + key;
+				static const std::map<QString, QString> kp = {{QStringLiteral("Plus"), QStringLiteral("kpplus")},
+					{QStringLiteral("Minus"), QStringLiteral("kpminus")}, {QStringLiteral("Asterisk"), QStringLiteral("kpasterisk")},
+					{QStringLiteral("Slash"), QStringLiteral("kpslash")}, {QStringLiteral("Period"), QStringLiteral("kpperiod")},
+					{QStringLiteral("Enter"), QStringLiteral("kpenter")}, {QStringLiteral("Return"), QStringLiteral("kpenter")}};
+				const auto it = kp.find(key);
+				return it != kp.end() ? it->second : QString();
+			}
+			if (key.size() == 1 && key[0].isLetterOrNumber())
+				return key.toLower();
+			if (key.size() >= 2 && key[0] == QLatin1Char('F') && key.mid(1).toInt() >= 1 && key.mid(1).toInt() <= 12)
+				return key.toLower();
+			static const std::map<QString, QString> named = {
+				{QStringLiteral("Up"), QStringLiteral("up")}, {QStringLiteral("Down"), QStringLiteral("down")},
+				{QStringLiteral("Left"), QStringLiteral("left")}, {QStringLiteral("Right"), QStringLiteral("right")},
+				{QStringLiteral("Return"), QStringLiteral("enter")}, {QStringLiteral("Enter"), QStringLiteral("enter")},
+				{QStringLiteral("Space"), QStringLiteral("space")}, {QStringLiteral("Escape"), QStringLiteral("escape")},
+				{QStringLiteral("Backspace"), QStringLiteral("backspace")}, {QStringLiteral("Tab"), QStringLiteral("tab")},
+				{QStringLiteral("Shift"), QStringLiteral("lshift")}, {QStringLiteral("Control"), QStringLiteral("lctrl")},
+				{QStringLiteral("Alt"), QStringLiteral("lalt")}, {QStringLiteral("Insert"), QStringLiteral("insert")},
+				{QStringLiteral("Delete"), QStringLiteral("delete")}, {QStringLiteral("Home"), QStringLiteral("home")},
+				{QStringLiteral("End"), QStringLiteral("end")}, {QStringLiteral("PageUp"), QStringLiteral("pgup")},
+				{QStringLiteral("PageDown"), QStringLiteral("pgdown")}, {QStringLiteral("CapsLock"), QStringLiteral("capslock")},
+				{QStringLiteral("Comma"), QStringLiteral("comma")}, {QStringLiteral("Period"), QStringLiteral("period")},
+				{QStringLiteral("Slash"), QStringLiteral("slash")}, {QStringLiteral("Backslash"), QStringLiteral("backslash")},
+				{QStringLiteral("Semicolon"), QStringLiteral("semicolon")}, {QStringLiteral("Apostrophe"), QStringLiteral("apostrophe")},
+				{QStringLiteral("BracketLeft"), QStringLiteral("lbracket")}, {QStringLiteral("BracketRight"), QStringLiteral("rbracket")},
+				{QStringLiteral("Minus"), QStringLiteral("minus")}, {QStringLiteral("Equal"), QStringLiteral("equals")},
+				{QStringLiteral("QuoteLeft"), QStringLiteral("grave")},
+			};
+			const auto it = named.find(key);
+			return it != named.end() ? it->second : QString();
+		}
+
+		/// "SDL-0/FaceSouth" -> "cross"; "SDL-0/+LeftTrigger" -> "l2"; "SDL-0/-LeftY" -> "axis_left_y". Empty if unknown.
+		QString ControllerName(QString input, bool* is_axis)
+		{
+			*is_axis = false;
+			QChar sign;
+			if (input.startsWith(QLatin1Char('+')) || input.startsWith(QLatin1Char('-')))
+			{
+				sign = input[0];
+				input = input.mid(1);
+			}
+			static const std::map<QString, QString> buttons = {
+				{QStringLiteral("FaceSouth"), QStringLiteral("cross")}, {QStringLiteral("FaceEast"), QStringLiteral("circle")},
+				{QStringLiteral("FaceWest"), QStringLiteral("square")}, {QStringLiteral("FaceNorth"), QStringLiteral("triangle")},
+				{QStringLiteral("A"), QStringLiteral("cross")}, {QStringLiteral("B"), QStringLiteral("circle")},
+				{QStringLiteral("X"), QStringLiteral("square")}, {QStringLiteral("Y"), QStringLiteral("triangle")},
+				{QStringLiteral("Back"), QStringLiteral("back")}, {QStringLiteral("Start"), QStringLiteral("options")},
+				{QStringLiteral("LeftStick"), QStringLiteral("l3")}, {QStringLiteral("RightStick"), QStringLiteral("r3")},
+				{QStringLiteral("LeftShoulder"), QStringLiteral("l1")}, {QStringLiteral("RightShoulder"), QStringLiteral("r1")},
+				{QStringLiteral("DPadUp"), QStringLiteral("pad_up")}, {QStringLiteral("DPadDown"), QStringLiteral("pad_down")},
+				{QStringLiteral("DPadLeft"), QStringLiteral("pad_left")}, {QStringLiteral("DPadRight"), QStringLiteral("pad_right")},
+				{QStringLiteral("Touchpad"), QStringLiteral("touchpad_center")},
+				{QStringLiteral("LeftTrigger"), QStringLiteral("l2")}, {QStringLiteral("RightTrigger"), QStringLiteral("r2")},
+			};
+			static const std::map<QString, QString> axes = {
+				{QStringLiteral("LeftX"), QStringLiteral("axis_left_x")}, {QStringLiteral("LeftY"), QStringLiteral("axis_left_y")},
+				{QStringLiteral("RightX"), QStringLiteral("axis_right_x")}, {QStringLiteral("RightY"), QStringLiteral("axis_right_y")},
+			};
+			if (const auto it = axes.find(input); it != axes.end())
+			{
+				*is_axis = true;
+				return it->second;
+			}
+			const auto it = buttons.find(input);
+			return it != buttons.end() ? it->second : QString();
+		}
+	} // namespace
+
+	QString ShadPS4InputConfig()
+	{
+		QStringList kb, pad;
+		for (const PadOutput& out : PAD_OUTPUTS)
+		{
+			for (const std::string& raw : Host::GetBaseStringListSetting("Pad1", out.pcsx2))
+			{
+				const QString binding = QString::fromStdString(raw).trimmed();
+				if (binding.contains(QLatin1Char('&')))
+					continue; // chords (A & B) have no shadPS4 equivalent for one output
+				const qsizetype slash = binding.indexOf(QLatin1Char('/'));
+				if (slash < 0)
+					continue;
+				const QString source = binding.left(slash);
+				const QString input = binding.mid(slash + 1);
+				const QString target = QString::fromLatin1(out.shad);
+				if (source == QLatin1String("Keyboard"))
+				{
+					const QString key = KeyboardName(input);
+					if (!key.isEmpty())
+						kb << QStringLiteral("%1 = %2").arg(target, key);
+				}
+				else if (source.startsWith(QLatin1String("SDL-")) || source.startsWith(QLatin1String("XInput-")) ||
+						 source.startsWith(QLatin1String("DInput-")))
+				{
+					bool is_axis = false;
+					const QString name = ControllerName(input, &is_axis);
+					if (name.isEmpty())
+						continue;
+					if (is_axis)
+					{
+						// Stick halves (LUp = -LeftY ...) become one whole axis on the shadPS4 side, so only
+						// same-direction moves carry over (a stick swapped left<->right does; X<->Y does not).
+						// Inverted halves are not carried over. Needs proper testing with real pads.
+						if (!target.startsWith(QLatin1String("axis_")))
+							continue;
+						const QString out_axis = target.left(target.lastIndexOf(QLatin1Char('_')));
+						if (out_axis.right(2) == name.right(2))
+							pad << QStringLiteral("%1 = %2").arg(out_axis, name);
+					}
+					else
+					{
+						pad << QStringLiteral("%1 = %2").arg(target, name);
+					}
+				}
+			}
+		}
+		pad.removeDuplicates();
+		kb.removeDuplicates();
+		// Anything ArnaSX2 has no controller binding for keeps shadPS4's standard one, so a controller
+		// always works fully even with an unusual (or empty) ArnaSX2 setup.
+		const auto has = [&pad](const QString& out) {
+			return std::any_of(pad.begin(), pad.end(), [&out](const QString& line) { return line.startsWith(out + QStringLiteral(" =")); });
+		};
+		for (const char* standard : {"pad_up", "pad_down", "pad_left", "pad_right", "triangle", "circle", "cross", "square", "options",
+				 "l1", "l2", "l3", "r1", "r2", "r3", "axis_left_x", "axis_left_y", "axis_right_x", "axis_right_y"})
+		{
+			const QString out = QString::fromLatin1(standard);
+			if (!has(out))
+				pad << QStringLiteral("%1 = %1").arg(out);
+		}
+		if (!has(QStringLiteral("touchpad_center")))
+			pad << QStringLiteral("touchpad_center = back");
+		const float dz = std::clamp(Host::GetBaseFloatSettingValue("Pad1", "Deadzone", 0.0f), 0.0f, 0.9f);
+		const int dz_value = std::clamp(static_cast<int>(dz * 127.0f), 1, 127);
+		QString ini = QStringLiteral("# ArnaSX2: written from your ArnaSX2 controller 1 setup each time a PS4 game starts.\n"
+									 "# Delete this first line to keep your own changes.\n\n# Keyboard bindings\n");
+		ini += kb.join(QLatin1Char('\n')) + QStringLiteral("\n\n# Controller bindings\n") + pad.join(QLatin1Char('\n'));
+		ini += QStringLiteral("\n\nanalog_deadzone = leftjoystick, %1, 127\nanalog_deadzone = rightjoystick, %1, 127\n").arg(dz_value);
+		return ini;
+	}
+
+	QStringList PS5Arguments(const QString& title_id)
+	{
+		// Flags of the pinned KytyPS5 build (see its --help); an unknown flag stops it, so keep this in step.
+		QStringList args{QStringLiteral("--shader-cache"), QStringLiteral("--no-splash"), QStringLiteral("--skip-notice-screen"),
+			QStringLiteral("--hide-cursor")};
+		if (FullScreen())
+			args << QStringLiteral("--fullscreen");
+		switch (GetProfile(title_id))
+		{
+			case Profile::Speed:
+				args << QStringLiteral("--relaxed-shader-float");
+				break;
+			case Profile::Accurate:
+				args << QStringLiteral("--readback-linear-images") << QStringLiteral("--readback-tiled-images");
+				break;
+			default:
+				break;
+		}
+		return args;
+	}
+
 	bool PrepareLaunch(const QString& title_id, const QString& app_version, QString* error)
 	{
 		const QString user = UserDir();
@@ -468,6 +663,20 @@ namespace PS4Tuning
 		{
 			*error = QStringLiteral("Could not write %1.").arg(QDir(user).filePath(QStringLiteral("config.json")));
 			return false;
+		}
+
+		// Controller: ArnaSX2's controller 1 setup, unless the player edited the file themselves (marker removed).
+		// One shared file for every game ("use_unified_input_config", shadPS4's default, kept on).
+		{
+			const QString input = QDir(user).filePath(QStringLiteral("input_config/default.ini"));
+			QFile existing(input);
+			bool ours = !existing.exists();
+			if (!ours && existing.open(QIODevice::ReadOnly))
+				ours = existing.readLine().startsWith("# ArnaSX2:");
+			if (ours)
+				WriteFile(input, ShadPS4InputConfig().toUtf8());
+			MergeJson(QDir(user).filePath(QStringLiteral("config.json")),
+				{{QStringLiteral("Input"), QJsonObject{{QStringLiteral("use_unified_input_config"), true}}}});
 		}
 
 		// 2. The game's profile, as a shadPS4 per-game override file. Needs proper testing per game:

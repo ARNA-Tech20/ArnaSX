@@ -60,6 +60,10 @@ namespace
 				return QStringLiteral("PS1");
 			case GameList::EntryType::ELF:
 				return QStringLiteral("ELF");
+			case GameList::EntryType::PS4Game:
+				return QStringLiteral("PS4");
+			case GameList::EntryType::PS5Game:
+				return QStringLiteral("PS5 · EXPERIMENTAL");
 			case GameList::EntryType::PS2Disc:
 			default:
 				return QStringLiteral("PS2");
@@ -216,7 +220,8 @@ void GameHeroWidget::setEntry(const GameList::Entry* entry, bool library_empty)
 	updateTitleElision();
 
 	// Quick resume: "Continue" when the game was closed with a resume state, and Play then starts it fresh.
-	const bool can_resume = (entry->type == GameList::EntryType::PS1Disc) ?
+	// PS4/PS5 emulators have no save states, so there is never a Continue for them.
+	const bool can_resume = entry->IsNextGen() ? false : (entry->type == GameList::EntryType::PS1Disc) ?
 								PS1Window::HasResumeState(entry->serial, entry->path) :
 								(!entry->serial.empty() &&
 									FileSystem::FileExists(VMManager::GetSaveStateFileName(entry->serial.c_str(), entry->crc, -1).c_str()));

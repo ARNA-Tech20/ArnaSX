@@ -66,6 +66,14 @@ namespace PS4Tuning
 	/// Returns the number of files copied; @p summary explains the result for the player.
 	int ImportSystemFiles(const QString& from, QString* summary);
 
+	/// shadPS4's input_config/default.ini built from ArnaSX2's controller 1 setup (keyboard keys,
+	/// controller buttons, stick deadzone). Exposed for tests.
+	QString ShadPS4InputConfig();
+
+	/// KytyPS5 has no settings files; ArnaSX2's choices go on its command line instead:
+	/// full screen, shader cache, no splash/notice screens, plus the game's profile.
+	QStringList PS5Arguments(const QString& title_id);
+
 	/// Writes config.json, the game's profile and its patch set. Call right before starting a PS4 game.
 	/// Returns false (with @p error) only when the user folder can't be written.
 	bool PrepareLaunch(const QString& title_id, const QString& app_version, QString* error);

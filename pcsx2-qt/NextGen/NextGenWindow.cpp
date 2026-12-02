@@ -11,11 +11,14 @@
 #include "pcsx2/GameList.h"
 #include "pcsx2/VMManager.h"
 
+#include "MainWindow.h"
+
 #include <QtCore/QCoreApplication>
 #include <QtCore/QDir>
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QPointer>
 #include <QtCore/QProcess>
+#include <QtCore/QProcessEnvironment>
 #include <QtCore/QTimer>
 #include <QtCore/QUrl>
 #include <QtGui/QPainter>
@@ -107,9 +110,10 @@ namespace
 	};
 
 	/// Per-game tuning for a PS4 game: performance profile and community patches.
-	void ShowPS4GameSettings(QWidget* parent, const Game& g)
+	void ShowGameSettingsFor(QWidget* parent, const Game& g)
 	{
-		if (!PS4Tuning::PatchesDownloaded())
+		const bool ps4 = g.platform == Platform::PS4;
+		if (ps4 && !PS4Tuning::PatchesDownloaded())
 		{
 			QString summary;
 			QApplication::setOverrideCursor(Qt::WaitCursor);
@@ -143,10 +147,11 @@ namespace
 		}
 
 		root->addSpacing(10);
-		const std::vector<PS4Tuning::Patch> patches = PS4Tuning::PatchesFor(g.title_id, g.app_version);
+		const std::vector<PS4Tuning::Patch> patches = ps4 ? PS4Tuning::PatchesFor(g.title_id, g.app_version) : std::vector<PS4Tuning::Patch>();
 		QLabel* ph = new QLabel(tr("<b>Game patches</b> — your game version: %1").arg(g.app_version.isEmpty() ? tr("unknown") : g.app_version), &dlg);
+		ph->setVisible(ps4);
 		root->addWidget(ph);
-		QLabel* hint = new QLabel(patches.empty() ?
+		QLabel* hint = new QLabel(!ps4 ? tr("Game patches are only available for PS4 games.") : patches.empty() ?
 									  tr("No community patches exist for this game yet.") :
 									  tr("Ticked by ArnaSX2: frame-rate, skip-intro and performance patches made for your game version. "
 										 "Patches for another version usually do nothing or can crash the game."),
@@ -201,7 +206,49 @@ namespace
 			if (cb->isChecked())
 				keys << key;
 		}
-		PS4Tuning::SetEnabledPatches(g.title_id, keys);
+		if (ps4)
+			PS4Tuning::SetEnabledPatches(g.title_id, keys);
+	}
+
+	/// The one PS4/PS5 game that may run at a time, shared by the main library and the PS4 & PS5 window.
+	struct Running
+	{
+		qint64 pid = 0;
+		QString title_id, title;
+		QElapsedTimer time;
+		QTimer* poll = nullptr;
+	};
+	Running s_running;
+	bool s_ps5_warned = false;
+
+	/// shadPS4/KytyPS5 must not inherit the library paths of ArnaSX2's AppImage (its Qt would load ours).
+	QProcessEnvironment CleanEnvironment()
+	{
+		QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+#ifndef _WIN32
+		if (env.contains(QStringLiteral("APPIMAGE")))
+		{
+			for (const char* var : {"LD_LIBRARY_PATH", "LD_PRELOAD", "QT_PLUGIN_PATH", "QT_QPA_PLATFORM_PLUGIN_PATH", "APPDIR", "APPIMAGE",
+					 "ARGV0", "OWD", "PYTHONHOME", "PYTHONPATH", "GSETTINGS_SCHEMA_DIR", "XDG_DATA_DIRS"})
+				env.remove(QString::fromLatin1(var));
+		}
+#endif
+		return env;
+	}
+
+	void PollRunning()
+	{
+		if (s_running.pid <= 0 || PidRunning(s_running.pid))
+			return;
+		const qint64 secs = s_running.time.elapsed() / 1000;
+		// Play time and the daily log for Play Statistics, under the game's title ID.
+		if (secs > 5 && !s_running.title_id.isEmpty())
+			GameList::AddPlayedTimeForSerial(s_running.title_id.toStdString(), std::time(nullptr), static_cast<std::time_t>(secs));
+		s_running.pid = 0;
+		if (s_running.poll)
+			s_running.poll->stop();
+		if (g_main_window)
+			g_main_window->refreshGameList(false, false); // shows the new play time in the main library
 	}
 
 	class NextGenLibrary final : public QWidget
@@ -295,16 +342,14 @@ namespace
 					QtUtils::OpenURL(this, QUrl::fromLocalFile(g->dir));
 			});
 			connect(m_tune, &QPushButton::clicked, this, [this]() {
-				if (const Game* g = selected(); g && g->platform == Platform::PS4)
+				if (const Game* g = selected())
 				{
-					ShowPS4GameSettings(this, *g);
+					ShowGameSettingsFor(this, *g);
 					showSelected();
 				}
 			});
 			connect(m_folder_menu, &QMenu::aboutToShow, this, [this]() { buildFolderMenu(); });
 
-			m_poll = new QTimer(this);
-			connect(m_poll, &QTimer::timeout, this, [this]() { pollRunning(); });
 			rescan();
 		}
 
@@ -345,7 +390,7 @@ namespace
 			m_play->setVisible(g != nullptr);
 			m_open->setVisible(g != nullptr);
 			m_chip->setVisible(g != nullptr);
-			m_tune->setVisible(g && g->platform == Platform::PS4);
+			m_tune->setVisible(g != nullptr);
 			if (!g)
 			{
 				m_title->setText(Folders().isEmpty() ? tr("Add your PS4 and PS5 games") : tr("No PS4 or PS5 games found"));
@@ -358,8 +403,11 @@ namespace
 			m_chip->setStyleSheet(QStringLiteral("background: %1; border-radius: 8px; padding: 4px 10px; font-weight: 700;")
 									  .arg(ps5 ? QStringLiteral("#E07A1F") : QStringLiteral("#4F8BFF")));
 			m_title->setText(g->title);
+			m_play->setText(s_running.pid > 0 && s_running.title_id == g->title_id ? tr("Running…") : tr("▶  Play"));
 			QString meta = QStringLiteral("%1   ·   %2").arg(g->title_id, ps5 ? tr("Runs in KytyPS5 (early: many games do not work yet)") : tr("Runs in shadPS4"));
-			if (!ps5)
+			if (ps5)
+				meta += QStringLiteral("   ·   %1").arg(PS4Tuning::ProfileName(PS4Tuning::GetProfile(g->title_id)));
+			else
 			{
 				const QStringList on = PS4Tuning::EnabledPatches(g->title_id, g->app_version);
 				meta += QStringLiteral("   ·   %1").arg(PS4Tuning::ProfileName(PS4Tuning::GetProfile(g->title_id)));
@@ -383,6 +431,8 @@ namespace
 					f << QDir::toNativeSeparators(dir);
 				SetFolders(f);
 				rescan();
+				if (g_main_window)
+					g_main_window->refreshGameList(false, false);
 			});
 			m_folder_menu->addAction(tr("Scan Again"), this, [this]() { rescan(); });
 			const QStringList f = Folders();
@@ -397,6 +447,8 @@ namespace
 						now.removeAll(dir);
 						SetFolders(now);
 						rescan();
+						if (g_main_window)
+							g_main_window->refreshGameList(false, false);
 					});
 				}
 			}
@@ -423,76 +475,14 @@ namespace
 			fs->setChecked(PS4Tuning::FullScreen());
 			connect(fs, &QAction::toggled, this, [](bool on) { PS4Tuning::SetFullScreen(on); });
 			m_folder_menu->addAction(tr("Open PS4 Emulator Folder"), this, [this]() {
-				QtUtils::OpenURL(this, QUrl::fromLocalFile(QDir(QString::fromStdString(EmuFolders::AppRoot)).filePath(QStringLiteral("ps4"))));
+				QtUtils::OpenURL(this, QUrl::fromLocalFile(WorkingDirectory(Platform::PS4)));
 			});
 		}
 
 		void play()
 		{
-			const Game* g = selected();
-			if (!g)
-				return;
-			if (m_running_pid > 0)
-			{
-				QMessageBox::information(this, windowTitle(), tr("%1 is still running. Close it first.").arg(m_running_title));
-				return;
-			}
-			const QString exe = EmulatorPath(g->platform);
-			if (exe.isEmpty())
-			{
-				QMessageBox::critical(this, windowTitle(), tr("The %1 emulator is missing. Reinstall ArnaSX2 from its GitHub release.")
-															  .arg(g->platform == Platform::PS4 ? QStringLiteral("PS4 (shadPS4)") : QStringLiteral("PS5 (KytyPS5)")));
-				return;
-			}
-			if (g->platform == Platform::PS5 && !m_ps5_warned)
-			{
-				m_ps5_warned = true;
-				if (QMessageBox::question(this, windowTitle(),
-						tr("PS5 emulation is at an early stage: most games will not start or will be very slow, even on a "
-						   "strong PC. Try anyway?")) != QMessageBox::Yes)
-					return;
-			}
-			if (g->platform == Platform::PS4)
-			{
-				if (PS4Tuning::PatchesNeedUpdate())
-				{
-					// Quietly, at most every two weeks; a failure just keeps the last set.
-					QString ignored;
-					QApplication::setOverrideCursor(Qt::WaitCursor);
-					PS4Tuning::UpdatePatches(&ignored);
-					QApplication::restoreOverrideCursor();
-				}
-				QString error;
-				if (!PS4Tuning::PrepareLaunch(g->title_id, g->app_version, &error))
-					QMessageBox::warning(this, windowTitle(), tr("Starting without ArnaSX2's tuning: %1").arg(error));
-			}
-			if (VMManager::HasValidVM())
-				QMessageBox::information(this, windowTitle(), tr("A PS2 game is running too; close it for the best speed."));
-			qint64 pid = 0;
-			if (!QProcess::startDetached(exe, LaunchArguments(*g), QFileInfo(exe).absolutePath(), &pid) || pid <= 0)
-			{
-				QMessageBox::critical(this, windowTitle(), tr("Could not start %1.").arg(exe));
-				return;
-			}
-			m_running_pid = pid;
-			m_running_id = g->title_id;
-			m_running_title = g->title;
-			m_running_time.start();
-			m_play->setText(tr("Running…"));
-			m_poll->start(3000);
-		}
-
-		void pollRunning()
-		{
-			if (m_running_pid <= 0 || PidRunning(m_running_pid))
-				return;
-			const qint64 secs = m_running_time.elapsed() / 1000;
-			// Play time and the daily log for Play Statistics, under the game's title ID.
-			if (secs > 5 && !m_running_id.isEmpty())
-				GameList::AddPlayedTimeForSerial(m_running_id.toStdString(), std::time(nullptr), static_cast<std::time_t>(secs));
-			m_running_pid = 0;
-			m_poll->stop();
-			m_play->setText(tr("▶  Play"));
+			if (const Game* g = selected())
+				NextGenWindow::Play(this, g->dir);
 		}
 
 		std::vector<Game> m_games;
@@ -506,15 +496,108 @@ namespace
 		QPushButton* m_tune = nullptr;
 		QMenu* m_folder_menu = nullptr;
 		QListWidget* m_row = nullptr;
-		QTimer* m_poll = nullptr;
-		qint64 m_running_pid = 0;
-		QString m_running_id, m_running_title;
-		QElapsedTimer m_running_time;
-		bool m_ps5_warned = false;
 	};
 
 	QPointer<NextGenLibrary> s_window;
 } // namespace
+
+void NextGenWindow::Play(QWidget* parent, const QString& game_dir)
+{
+	const QString caption = QStringLiteral("ArnaSX2");
+	const std::optional<Game> found = ReadGameDir(game_dir);
+	if (!found)
+	{
+		QMessageBox::critical(parent, caption, tr("%1 is not a PS4 or PS5 game folder (eboot.bin and sce_sys are missing).").arg(game_dir));
+		return;
+	}
+	const Game& g = *found;
+	if (s_running.pid > 0 && PidRunning(s_running.pid))
+	{
+		QMessageBox::information(parent, caption, tr("%1 is still running. Close it first.").arg(s_running.title));
+		return;
+	}
+	const QString exe = EmulatorPath(g.platform);
+	if (exe.isEmpty())
+	{
+		QMessageBox::critical(parent, caption, tr("The %1 emulator is missing. Reinstall ArnaSX2 from its GitHub release.")
+												   .arg(g.platform == Platform::PS4 ? QStringLiteral("PS4 (shadPS4)") : QStringLiteral("PS5 (KytyPS5)")));
+		return;
+	}
+	if (g.platform == Platform::PS5 && !s_ps5_warned)
+	{
+		s_ps5_warned = true;
+		if (QMessageBox::question(parent, caption,
+				tr("PS5 emulation is at an early stage: most games will not start or will be very slow, even on a "
+				   "strong PC. Try anyway?")) != QMessageBox::Yes)
+			return;
+	}
+	if (g.platform == Platform::PS4)
+	{
+		if (PS4Tuning::PatchesNeedUpdate())
+		{
+			// Quietly, at most every two weeks; a failure just keeps the last set.
+			QString ignored;
+			QApplication::setOverrideCursor(Qt::WaitCursor);
+			PS4Tuning::UpdatePatches(&ignored);
+			QApplication::restoreOverrideCursor();
+		}
+		QString error;
+		if (!PS4Tuning::PrepareLaunch(g.title_id, g.app_version, &error))
+			QMessageBox::warning(parent, caption, tr("Starting without ArnaSX2's tuning: %1").arg(error));
+	}
+	if (VMManager::HasValidVM())
+		QMessageBox::information(parent, caption, tr("A PS2 game is running too; close it for the best speed."));
+
+	QProcess proc;
+	proc.setProgram(exe);
+	QStringList args = LaunchArguments(g);
+	if (g.platform == Platform::PS5)
+		args = PS4Tuning::PS5Arguments(g.title_id) + args; // flags before --game
+	proc.setArguments(args);
+	proc.setWorkingDirectory(WorkingDirectory(g.platform));
+	proc.setProcessEnvironment(CleanEnvironment());
+	qint64 pid = 0;
+	if (!proc.startDetached(&pid) || pid <= 0)
+	{
+		QMessageBox::critical(parent, caption, tr("Could not start %1.").arg(exe));
+		return;
+	}
+	s_running.pid = pid;
+	s_running.title_id = g.title_id;
+	s_running.title = g.title;
+	s_running.time.start();
+	if (!s_running.poll)
+	{
+		s_running.poll = new QTimer(qApp);
+		QObject::connect(s_running.poll, &QTimer::timeout, qApp, []() { PollRunning(); });
+	}
+	s_running.poll->start(3000);
+}
+
+void NextGenWindow::ShowGameSettings(QWidget* parent, const QString& game_dir)
+{
+	if (const std::optional<Game> g = ReadGameDir(game_dir))
+		ShowGameSettingsFor(parent, *g);
+}
+
+void NextGenWindow::RegisterWithGameList()
+{
+	GameList::SetExtraEntryProvider([]() {
+		std::vector<GameList::Entry> out;
+		for (const Game& g : Scan(Folders()))
+		{
+			GameList::Entry e;
+			e.type = g.platform == Platform::PS4 ? GameList::EntryType::PS4Game : GameList::EntryType::PS5Game;
+			e.region = GameList::Region::Other;
+			e.path = QDir::toNativeSeparators(g.dir).toStdString();
+			e.serial = g.title_id.toStdString();
+			e.title = g.title.toStdString();
+			e.compatibility_rating = GameList::CompatibilityRating::Unknown;
+			out.push_back(std::move(e));
+		}
+		return out;
+	});
+}
 
 void NextGenWindow::Show(QWidget* parent)
 {

@@ -37,7 +37,7 @@ namespace GameList
 	enum : u32
 	{
 		GAME_LIST_CACHE_SIGNATURE = 0x45434C47,
-		GAME_LIST_CACHE_VERSION = 34,
+		GAME_LIST_CACHE_VERSION = 35, // ArnaSX2: 35 added PS4Game/PS5Game before Invalid
 
 
 		PLAYED_TIME_SERIAL_LENGTH = 32,
@@ -93,6 +93,7 @@ namespace GameList
 static std::vector<GameList::Entry> s_entries;
 static std::recursive_mutex s_mutex;
 static GameList::CacheMap s_cache_map;
+static GameList::ExtraEntryProvider s_extra_entry_provider;
 static std::FILE* s_cache_write_stream = nullptr;
 
 const char* GameList::EntryTypeToString(EntryType type, bool translate)
@@ -101,6 +102,8 @@ const char* GameList::EntryTypeToString(EntryType type, bool translate)
 		TRANSLATE_NOOP("GameList", "PS2 Disc"),
 		TRANSLATE_NOOP("GameList", "PS1 Disc"),
 		TRANSLATE_NOOP("GameList", "ELF"),
+		TRANSLATE_NOOP("GameList", "PS4 Game"),
+		TRANSLATE_NOOP("GameList", "PS5 Game"),
 		TRANSLATE_NOOP("GameList", "Invalid"),
 	};
 
@@ -925,9 +928,33 @@ void GameList::Refresh(bool invalidate_cache, bool only_cache, ProgressCallback*
 		}
 	}
 
+	// ArnaSX2: PS4/PS5 game folders from the frontend. Not cached: scanning their param files is cheap.
+	if (s_extra_entry_provider && !progress->IsCancelled())
+	{
+		std::vector<Entry> extra = s_extra_entry_provider();
+		std::unique_lock lock(s_mutex);
+		for (Entry& entry : extra)
+		{
+			if (IsPathExcluded(excluded_paths, entry.path))
+				continue;
+			const auto iter = played_time.find(entry.serial);
+			if (iter != played_time.end())
+			{
+				entry.last_played_time = iter->second.last_played_time;
+				entry.total_played_time = iter->second.total_played_time;
+			}
+			s_entries.push_back(std::move(entry));
+		}
+	}
+
 	// don't need unused cache entries
 	CloseCacheFileStream();
 	s_cache_map.clear();
+}
+
+void GameList::SetExtraEntryProvider(ExtraEntryProvider provider)
+{
+	s_extra_entry_provider = std::move(provider);
 }
 
 bool GameList::RescanPath(const std::string& path)
@@ -1352,6 +1379,14 @@ std::string GameList::GetCoverImagePathForEntry(const Entry* entry)
 			if (FileSystem::FileExists(cover_path.c_str()))
 				return cover_path;
 		}
+	}
+
+	// ArnaSX2: PS4/PS5 games carry their own icon; downloaded or custom covers above still win.
+	if (entry->IsNextGen())
+	{
+		cover_path = Path::Combine(entry->path, "sce_sys/icon0.png");
+		if (FileSystem::FileExists(cover_path.c_str()))
+			return cover_path;
 	}
 
 	cover_path.clear();

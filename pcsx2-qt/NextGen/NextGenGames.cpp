@@ -227,6 +227,24 @@ namespace NextGenGames
 		return best;
 	}
 
+	QString WorkingDirectory(Platform platform)
+	{
+		QString dir;
+#ifdef _WIN32
+		const QString exe = EmulatorPath(platform);
+		if (exe.isEmpty())
+			return {};
+		dir = QFileInfo(exe).absolutePath();
+#else
+		dir = QDir(QString::fromStdString(EmuFolders::DataRoot)).filePath(platform == Platform::PS4 ? QStringLiteral("ps4") : QStringLiteral("ps5"));
+#endif
+		if (platform == Platform::PS4)
+			QDir().mkpath(QDir(dir).filePath(QStringLiteral("user")));
+		else
+			QDir().mkpath(dir);
+		return dir;
+	}
+
 	QStringList LaunchArguments(const Game& game)
 	{
 		if (game.platform == Platform::PS4)

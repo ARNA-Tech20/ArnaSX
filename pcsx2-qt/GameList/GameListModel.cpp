@@ -525,6 +525,10 @@ QIcon GameListModel::getIconForType(const GameList::EntryType type)
 		case GameList::EntryType::PS1Disc:
 			return QIcon::fromTheme("disc-2-line");
 
+		case GameList::EntryType::PS4Game:
+		case GameList::EntryType::PS5Game:
+			return QIcon::fromTheme("trophy-line");
+
 		case GameList::EntryType::ELF:
 		default:
 			return QIcon::fromTheme("file-settings-line");

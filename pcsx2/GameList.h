@@ -28,6 +28,8 @@ namespace GameList
 		PS2Disc,
 		PS1Disc,
 		ELF,
+		PS4Game, // ArnaSX2: a PS4 game folder, run by the bundled shadPS4 (never booted by the PS2 core)
+		PS5Game, // ArnaSX2: a PS5 game folder, run by the bundled KytyPS5 (experimental)
 		Invalid,
 		Count
 	};
@@ -104,6 +106,8 @@ namespace GameList
 		CompatibilityRating compatibility_rating = CompatibilityRating::Unknown;
 
 		__fi bool IsDisc() const { return (type == EntryType::PS1Disc || type == EntryType::PS2Disc); }
+		/// ArnaSX2: PS4/PS5 entries open in their own emulator; they have no PS2 settings, states or patches.
+		__fi bool IsNextGen() const { return (type == EntryType::PS4Game || type == EntryType::PS5Game); }
 	};
 
 	const char* EntryTypeToString(EntryType type, bool translate);
@@ -125,6 +129,11 @@ namespace GameList
 	const Entry* GetEntryByCRC(u32 crc);
 	const Entry* GetEntryBySerialAndCRC(const std::string_view serial, u32 crc);
 	u32 GetEntryCount();
+
+	/// ArnaSX2: extra entries (PS4/PS5 game folders) added by the frontend at the end of every refresh.
+	/// Called on the refresh thread. Entries need type, path, serial and title; play time is filled in.
+	using ExtraEntryProvider = std::function<std::vector<Entry>()>;
+	void SetExtraEntryProvider(ExtraEntryProvider provider);
 
 	/// Populates the game list with files in the configured directories.
 	/// If invalidate_cache is set, all files will be re-scanned.

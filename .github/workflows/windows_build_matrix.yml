@@ -4,6 +4,10 @@ on:
   push:
     branches:
       - master
+  # Builds (without releasing) the monthly PCSX2 update and any other pull request, as a check.
+  pull_request:
+    branches:
+      - master
   workflow_dispatch:
 
 permissions:
@@ -53,19 +57,19 @@ jobs:
   release:
     needs: [build_qt_avx2, build_qt_sse4, build_linux]
     # Windows builds must pass; a Linux failure only leaves the AppImage out of the release.
-    if: ${{ !cancelled() && needs.build_qt_avx2.result == 'success' && needs.build_qt_sse4.result == 'success' }}
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.build_qt_avx2.result == 'success' && needs.build_qt_sse4.result == 'success' }}
     name: "Publish Release"
     runs-on: ubuntu-latest
     steps:
       - name: Download AVX2 build
-        uses: actions/download-artifact@v5
+        uses: actions/download-artifact@v7
         with:
           pattern: ArnaSX2-windows-x64-avx2*
           path: dl-avx2
           merge-multiple: true
 
       - name: Download SSE4 build
-        uses: actions/download-artifact@v5
+        uses: actions/download-artifact@v7
         with:
           pattern: ArnaSX2-windows-x64-sse4*
           path: dl-sse4
@@ -73,7 +77,7 @@ jobs:
 
       - name: Download Linux AppImage
         if: ${{ needs.build_linux.result == 'success' }}
-        uses: actions/download-artifact@v5
+        uses: actions/download-artifact@v7
         with:
           pattern: ArnaSX2-linux-x64-appimage*
           path: dl-linux
@@ -103,7 +107,7 @@ jobs:
           pack dl-sse4 ArnaSX2-windows-x64-sse4.zip
 
       - name: Publish versioned release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           # A personal access token (secret RELEASE_TOKEN) when set; GitHub's built-in token otherwise.
           token: ${{ secrets.RELEASE_TOKEN || github.token }}
@@ -139,7 +143,7 @@ jobs:
             Berasaskan PCSX2 (https://github.com/PCSX2/pcsx2), lesen GPL-3.0.
 
       - name: Update the fixed "latest" download links
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           # A personal access token (secret RELEASE_TOKEN) when set; GitHub's built-in token otherwise.
           token: ${{ secrets.RELEASE_TOKEN || github.token }}

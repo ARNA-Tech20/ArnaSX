@@ -18,6 +18,7 @@
 #include <QtGui/QLinearGradient>
 #include <QtGui/QPainter>
 #include <QtGui/QPainterPath>
+#include <QtGui/QResizeEvent>
 #include <QtWidgets/QHBoxLayout>
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QPushButton>
@@ -299,15 +300,54 @@ void GameHeroWidget::changeEvent(QEvent* event)
 		updateTitleElision();
 }
 
+QRectF GameHeroWidget::cardRect() const
+{
+	// Cover card: PS2 covers are roughly 5:7 portrait. In the console layout it stays a sensible size
+	// and sits at the bottom, next to the title, instead of filling the whole tall hero.
+	int card_h = height() - COVER_MARGIN * 2;
+	if (m_tall)
+		card_h = std::min(card_h, std::max(200, height() / 2));
+	const int card_w = static_cast<int>(std::round(card_h * 0.72));
+	const qreal top = m_tall ? height() - COVER_MARGIN - card_h : COVER_MARGIN;
+	return QRectF(COVER_MARGIN + (m_tall ? 18 : 0), top, card_w, card_h);
+}
+
+void GameHeroWidget::setTall(bool tall)
+{
+	if (m_tall == tall)
+		return;
+	m_tall = tall;
+	setMinimumHeight(PREFERRED_HEIGHT);
+	setMaximumHeight(tall ? QWIDGETSIZE_MAX : PREFERRED_HEIGHT);
+	setSizePolicy(QSizePolicy::Preferred, tall ? QSizePolicy::Expanding : QSizePolicy::Fixed);
+	if (!tall)
+	{
+		QFont f = m_title->font();
+		f.setPixelSize(32);
+		f.setWeight(QFont::DemiBold);
+		m_title->setFont(f);
+	}
+	QResizeEvent ev(size(), size());
+	resizeEvent(&ev);
+	update();
+}
+
 void GameHeroWidget::resizeEvent(QResizeEvent* event)
 {
 	QWidget::resizeEvent(event);
 
-	// Cover card width: PS2 covers are roughly 5:7 portrait.
-	const int card_h = height() - COVER_MARGIN * 2;
-	const int card_w = static_cast<int>(std::round(card_h * 0.72));
+	const QRectF card = cardRect();
 	if (QHBoxLayout* root = qobject_cast<QHBoxLayout*>(layout()))
-		root->setContentsMargins(COVER_MARGIN + card_w + 26, 22, 28, 22);
+		root->setContentsMargins(static_cast<int>(card.right()) + 26, 22, 28, 22);
+	if (m_tall)
+	{
+		// Console layout: the title grows with the window.
+		QFont f = m_title->font();
+		f.setPixelSize(std::clamp(height() / 9, 32, 60));
+		f.setWeight(QFont::Black);
+		m_title->setFont(f);
+		updateTitleElision();
+	}
 
 	rebuildBackdrop();
 	updateTitleElision();
@@ -374,9 +414,7 @@ void GameHeroWidget::paintEvent(QPaintEvent* event)
 	p.restore();
 
 	// 3) Cover card with a soft shadow.
-	const int card_h = height() - COVER_MARGIN * 2;
-	const int card_w = static_cast<int>(std::round(card_h * 0.72));
-	const QRectF card(COVER_MARGIN, COVER_MARGIN, card_w, card_h);
+	const QRectF card = cardRect();
 
 	for (int i = 6; i > 0; i--)
 	{

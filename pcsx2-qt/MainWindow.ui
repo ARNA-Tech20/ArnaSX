@@ -184,6 +184,7 @@
     <addaction name="actionGridViewZoomIn"/>
     <addaction name="actionGridViewZoomOut"/>
     <addaction name="actionGridViewRefreshCovers"/>
+    <addaction name="actionConsoleLayout"/>
    </widget>
    <widget class="QMenu" name="menuTools">
     <property name="title">
@@ -1113,6 +1114,14 @@
    </property>
    <property name="text">
     <string>Convert ISO/CUE to &amp;CHD...</string>
+   </property>
+  </action>
+  <action name="actionConsoleLayout">
+   <property name="checkable">
+    <bool>true</bool>
+   </property>
+   <property name="text">
+    <string>&amp;Console Layout</string>
    </property>
   </action>
   <action name="actionLibraryCleanup">

@@ -9,6 +9,11 @@ on:
 permissions:
   contents: write
 
+# A newer push replaces a build still running for an older one.
+concurrency:
+  group: arnasx2-release-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build_qt_deps:
     name: "Dependencies"

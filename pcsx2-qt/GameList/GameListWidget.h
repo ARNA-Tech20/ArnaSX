@@ -50,6 +50,9 @@ public:
 	__fi GameListModel* getModel() const { return m_model; }
 	/// ArnaSX2: re-read the spotlight (e.g. a resume state appeared after a game closed).
 	void refreshHero();
+	/// ArnaSX2 console layout (grid view): big spotlight above one horizontal row of covers.
+	void setConsoleLayout(bool on);
+	bool isConsoleLayout() const { return m_console_active; }
 
 	void initialize();
 
@@ -127,6 +130,8 @@ private:
 	Ui::GameListWidget m_ui;
 	GameHeroWidget* m_hero = nullptr;
 	QWidget* m_hero_container = nullptr;
+	bool m_console_active = false;
+	void applyConsoleLayout();
 
 	GameListModel* m_model = nullptr;
 	GameListSortModel* m_sort_model = nullptr;

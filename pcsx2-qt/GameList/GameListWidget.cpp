@@ -516,7 +516,7 @@ void GameListWidget::initialize()
 	connect(qApp, &QGuiApplication::applicationStateChanged, this, [this]() { GameListWidget::updateCustomBackgroundState(); });
 	m_ui.stack->insertWidget(2, m_empty_widget);
 
-	if (Host::GetBaseBoolSettingValue("UI", "GameListGridView", false))
+	if (Host::GetBaseBoolSettingValue("UI", "GameListGridView", true))
 		m_ui.stack->setCurrentIndex(1);
 	else
 		m_ui.stack->setCurrentIndex(0);
@@ -732,7 +732,7 @@ void GameListWidget::onRefreshProgress(const QString& status, int current, int t
 	// switch away from the placeholder while we scan, in case we find anything
 	if (m_ui.stack->currentIndex() == 2)
 	{
-		m_ui.stack->setCurrentIndex(Host::GetBaseBoolSettingValue("UI", "GameListGridView", false) ? 1 : 0);
+		m_ui.stack->setCurrentIndex(Host::GetBaseBoolSettingValue("UI", "GameListGridView", true) ? 1 : 0);
 		setFocusProxy(m_ui.stack->currentWidget());
 	}
 
@@ -958,6 +958,7 @@ void GameListWidget::showGameList()
 	m_ui.stack->setCurrentIndex(0);
 	setFocusProxy(m_ui.stack->currentWidget());
 	updateToolbar();
+	applyConsoleLayout();
 	emit layoutChange();
 }
 
@@ -976,6 +977,7 @@ void GameListWidget::showGameGrid()
 	m_ui.stack->setCurrentIndex(1);
 	setFocusProxy(m_ui.stack->currentWidget());
 	updateToolbar();
+	applyConsoleLayout();
 	emit layoutChange();
 }
 
@@ -1010,7 +1012,7 @@ void GameListWidget::setShowFullCoverTitles(bool enabled)
 
 void GameListWidget::updateToolbar()
 {
-	const bool grid_view = Host::GetBaseBoolSettingValue("UI", "GameListGridView", false);
+	const bool grid_view = Host::GetBaseBoolSettingValue("UI", "GameListGridView", true);
 	{
 		QSignalBlocker sb(m_ui.viewGameGrid);
 		m_ui.viewGameGrid->setChecked(grid_view);
@@ -1059,6 +1061,56 @@ void GameListWidget::resizeEvent(QResizeEvent* event)
 	// ArnaSX2: give short windows the space back for the library.
 	if (m_hero_container)
 		m_hero_container->setVisible(height() >= 480 && Host::GetBaseBoolSettingValue("UI", "ArnaShowHero", true));
+	applyConsoleLayout();
+}
+
+void GameListWidget::setConsoleLayout(bool on)
+{
+	Host::SetBaseBoolSettingValue("UI", "ArnaConsoleView", on);
+	Host::CommitBaseSettingChanges();
+	if (on && m_ui.stack->currentIndex() == 0 && m_model->rowCount() > 0)
+		showGameGrid(); // the console layout is a way of showing the grid
+	applyConsoleLayout();
+}
+
+void GameListWidget::applyConsoleLayout()
+{
+	if (!m_list_view || !m_hero)
+		return;
+	const bool want = Host::GetBaseBoolSettingValue("UI", "ArnaConsoleView", true) && m_ui.stack->currentIndex() == 1 &&
+					  m_hero_container && m_hero_container->isVisible();
+	QVBoxLayout* vl = m_ui.verticalLayout;
+	if (want)
+	{
+		// One row of covers about a third of the window tall; the spotlight takes the rest.
+		const int row_h = std::clamp(height() * 34 / 100, 190, 430);
+		const float scale = std::clamp(static_cast<float>(row_h - 46) / 512.0f /* GameListModel COVER_ART_HEIGHT */, MIN_SCALE, MAX_SCALE);
+		if (std::abs(scale - m_model->getCoverScale()) > 0.02f)
+			m_model->setCoverScale(scale);
+		m_list_view->setFlow(QListView::LeftToRight);
+		m_list_view->setWrapping(false);
+		m_list_view->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+		m_list_view->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+		m_list_view->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
+		m_ui.stack->setFixedHeight(row_h + 18);
+		vl->setStretchFactor(m_hero_container, 1);
+		vl->setStretchFactor(m_ui.stack, 0);
+		m_hero->setTall(true);
+	}
+	else if (m_console_active)
+	{
+		m_list_view->setFlow(QListView::LeftToRight);
+		m_list_view->setWrapping(true);
+		m_list_view->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+		m_list_view->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+		m_ui.stack->setMinimumHeight(0);
+		m_ui.stack->setMaximumHeight(QWIDGETSIZE_MAX);
+		vl->setStretchFactor(m_hero_container, 0);
+		vl->setStretchFactor(m_ui.stack, 1);
+		m_hero->setTall(false);
+		m_model->setCoverScale(Host::GetBaseFloatSettingValue("UI", "GameListCoverArtScale", 0.45f));
+	}
+	m_console_active = want;
 }
 
 bool GameListWidget::event(QEvent* event)
@@ -1276,6 +1328,17 @@ GameListGridListView::GameListGridListView(QWidget* parent /*= nullptr*/)
 
 void GameListGridListView::wheelEvent(QWheelEvent* e)
 {
+	// ArnaSX2 console layout: the covers are one row, so the wheel moves along it.
+	if (!isWrapping() && flow() == QListView::LeftToRight && !(e->modifiers() & Qt::ControlModifier))
+	{
+		const int dy = e->angleDelta().y();
+		if (dy != 0)
+		{
+			horizontalScrollBar()->setValue(horizontalScrollBar()->value() - dy);
+			e->accept();
+			return;
+		}
+	}
 	if (e->modifiers() & Qt::ControlModifier)
 	{
 		int dy = e->angleDelta().y();

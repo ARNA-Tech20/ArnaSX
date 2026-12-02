@@ -35,6 +35,10 @@ public:
 	/// Height the hero wants at the current width.
 	static constexpr int PREFERRED_HEIGHT = 232;
 
+	/// ArnaSX2 console layout: the hero fills the space above one row of covers, with a bigger title
+	/// and the cover card bottom-aligned at a sensible size.
+	void setTall(bool tall);
+
 Q_SIGNALS:
 	void playRequested();
 	/// ArnaSX2 quick resume: continue from the state saved when the game was last closed.
@@ -69,5 +73,7 @@ private:
 	QPushButton* m_add_dir = nullptr;
 
 	QVariantAnimation* m_fade = nullptr;
+	bool m_tall = false;
+	QRectF cardRect() const;
 	qreal m_fade_value = 1.0;
 };

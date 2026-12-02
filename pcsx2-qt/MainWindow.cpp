@@ -247,7 +247,7 @@ void MainWindow::setupAdditionalUi()
 		connect(action, &QAction::triggered, [scale]() { g_emu_thread->requestDisplaySize(static_cast<float>(scale)); });
 	}
 
-	const bool show_game_grid = Host::GetBaseBoolSettingValue("UI", "GameListGridView", false);
+	const bool show_game_grid = Host::GetBaseBoolSettingValue("UI", "GameListGridView", true);
 	const bool show_grid_cover_titles = Host::GetBaseBoolSettingValue("UI", "ShowGridCoverTitles", false);
 	updateGameGridActions(show_game_grid, show_grid_cover_titles);
 
@@ -647,6 +647,8 @@ void MainWindow::connectSignals()
 	SettingWidgetBinder::BindWidgetToBoolSetting(nullptr, m_ui.actionInputRecControllerLogs, "Logging", "EnableControllerLogs", false);
 	connect(m_ui.actionInputRecOpenViewer, &QAction::triggered, this, &MainWindow::onInputRecOpenViewer);
 	// ArnaSX2: import saves downloaded from the internet into a memory card.
+	m_ui.actionConsoleLayout->setChecked(Host::GetBaseBoolSettingValue("UI", "ArnaConsoleView", true));
+	connect(m_ui.actionConsoleLayout, &QAction::toggled, this, [this](bool on) { m_game_list_widget->setConsoleLayout(on); });
 	connect(m_ui.actionReportProblem, &QAction::triggered, this, [this]() { ProblemReport::Show(this); });
 	connect(m_ui.actionLibraryCleanup, &QAction::triggered, this, [this]() {
 		LibraryCleanupDialog::Show(this, []() { g_main_window->refreshGameList(false, false); });

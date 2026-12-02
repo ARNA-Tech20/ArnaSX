@@ -22,6 +22,9 @@ namespace NextGenWindow
 	void UpdatePS4Patches(QWidget* parent);
 	/// The .pkg files found in the game folders at the last library refresh (they need unpacking).
 	QStringList Packages();
+	/// Unpacks every .pkg in the game folders with the PKG extractor tool the player added, and places
+	/// the results (games, updates) where the PS4 engine finds them.
+	void UnpackPackages(QWidget* parent);
 	/// Explains why .pkg files do not show as games and what to do with them.
 	void ShowPackageHelp(QWidget* parent);
 	/// Lists PS4/PS5 games from the PS4 & PS5 game folders in the main library too.

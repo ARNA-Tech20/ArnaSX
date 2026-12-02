@@ -678,6 +678,10 @@ namespace PS4Tuning
 					"Protects a small area of memory games rely on that Windows otherwise overwrites. Prevents random "
 					"crashes in some games; costs a little speed.",
 					true});
+			o.push_back({"SafeGraphics", "Safe graphics (for graphics driver crashes)",
+				"Use when the screen goes black and the graphics driver restarts (on AMD cards the AMD Bug Report Tool "
+				"appears). Sends work to the graphics card in smaller pieces and waits for the screen. Slower.",
+				false});
 			o.push_back({"AccurateTextures", "Accurate textures",
 				"Fixes missing textures and wrong transparency in some games. Slower.", false});
 			o.push_back({"HiddenObjects", "Hide what should be hidden",
@@ -752,6 +756,13 @@ namespace PS4Tuning
 			args << QStringLiteral("--amd-cpu");
 		if (windows && on("CrashGuard"))
 			args << QStringLiteral("--redzone");
+		if (on("SafeGraphics"))
+		{
+			// Smaller submissions give the driver less to choke on in one go (a long one is what trips the
+			// driver's timeout), and Fifo is the present mode every driver handles. 128 is a starting value.
+			// Needs proper testing on AMD cards.
+			args << QStringLiteral("--flush-draws") << QStringLiteral("128") << QStringLiteral("--present-mode") << QStringLiteral("Fifo");
+		}
 		if (on("AccurateTextures"))
 			args << QStringLiteral("--sync-raw-image-buffers");
 		if (on("HiddenObjects"))
@@ -822,24 +833,31 @@ namespace PS4Tuning
 		// The graphics card first: its errors usually cause whatever else is logged after them.
 		struct Marker
 		{
-			const char* text;
+			const char* text; // the emulators print Vulkan results both ways: VK_ERROR_DEVICE_LOST and ErrorDeviceLost
+			const char* text2;
 			const char* headline;
 			const char* advice;
+			const char* fix;
 		};
 		static const Marker gpu[] = {
-			{"VK_ERROR_DEVICE_LOST", "The graphics driver crashed while the game was running.",
-				"Update your graphics driver (AMD, NVIDIA or Intel). If it keeps happening, pick Fix Glitches in Game Settings."},
-			{"ERROR_OUT_OF_DEVICE_MEMORY", "The graphics card ran out of memory.",
-				"Close other programs and games first. This game may need a graphics card with more memory."},
-			{"ERROR_OUT_OF_HOST_MEMORY", "The PC ran out of memory.", "Close other programs first."},
-			{"ERROR_INCOMPATIBLE_DRIVER", "The graphics driver is too old for this emulator.", "Update your graphics driver."},
-			{"No suitable Vulkan", "No graphics card that supports Vulkan was found.", "Update your graphics driver."},
+			{"ERROR_DEVICE_LOST", "ErrorDeviceLost", "The graphics driver crashed while the game was running.",
+				"Update your graphics driver (AMD, NVIDIA or Intel) to the newest version. In Game Settings, Safe graphics makes the "
+				"game easier on the driver.",
+				"SafeGraphics"},
+			{"ERROR_OUT_OF_DEVICE_MEMORY", "ErrorOutOfDeviceMemory", "The graphics card ran out of memory.",
+				"Close other programs and games first. This game may need a graphics card with more memory.", nullptr},
+			{"ERROR_OUT_OF_HOST_MEMORY", "ErrorOutOfHostMemory", "The PC ran out of memory.", "Close other programs first.", nullptr},
+			{"ERROR_INCOMPATIBLE_DRIVER", "ErrorIncompatibleDriver", "The graphics driver is too old for this emulator.",
+				"Update your graphics driver.", nullptr},
+			{"No suitable Vulkan", "No suitable Vulkan", "No graphics card that supports Vulkan was found.", "Update your graphics driver.", nullptr},
 		};
 		for (const Marker& m : gpu)
 		{
-			const qsizetype at = find_last(QString::fromLatin1(m.text));
+			qsizetype at = find_last(QString::fromLatin1(m.text));
+			if (at < 0)
+				at = find_last(QString::fromLatin1(m.text2));
 			if (at >= 0)
-				return {true, QString::fromLatin1(m.headline), context(at, 2), QString::fromLatin1(m.advice)};
+				return {true, QString::fromLatin1(m.headline), context(at, 2), QString::fromLatin1(m.advice), ps5 ? m.fix : nullptr};
 		}
 
 		if (ps5)

@@ -665,7 +665,7 @@ void MainWindow::connectSignals()
 			m_game_list_widget->refreshHero();
 		});
 		hub->addAction(tr("Update PS4 Game Patches"), this, [this]() { NextGenWindow::UpdatePS4Patches(this); });
-		hub->addAction(tr("My .pkg Files Do Not Show..."), this, [this]() { NextGenWindow::ShowPackageHelp(this); });
+		hub->addAction(tr("Unpack .pkg Files..."), this, [this]() { NextGenWindow::ShowPackageHelp(this); });
 		QAction* fs = hub->addAction(tr("Start PS4 and PS5 Games in Full Screen"));
 		fs->setCheckable(true);
 		fs->setChecked(PS4Tuning::FullScreen());

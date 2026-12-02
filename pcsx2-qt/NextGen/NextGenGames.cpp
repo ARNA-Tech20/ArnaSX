@@ -10,6 +10,7 @@
 #include <QtCore/QDirIterator>
 #include <QtCore/QFile>
 #include <QtCore/QFileInfo>
+#include <QtCore/QRegularExpression>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
 #include <QtCore/QtEndian>
@@ -213,6 +214,89 @@ namespace NextGenGames
 		found.removeDuplicates();
 		found.sort(Qt::CaseInsensitive);
 		return found;
+	}
+
+	std::optional<Unpacked> FindUnpacked(const QString& root)
+	{
+		QStringList level{root};
+		for (int depth = 0; depth <= 3 && !level.isEmpty(); depth++)
+		{
+			QStringList next;
+			for (const QString& dir : level)
+			{
+				const QDir d(dir);
+				const QString sfo_path = d.filePath(QStringLiteral("sce_sys/param.sfo"));
+				if (QFileInfo::exists(sfo_path))
+				{
+					const QByteArray sfo = ReadAll(sfo_path);
+					Unpacked u;
+					u.dir = d.absolutePath();
+					u.title_id = SfoString(sfo, "TITLE_ID").trimmed().toUpper();
+					u.category = SfoString(sfo, "CATEGORY").trimmed().toLower();
+					u.has_eboot = d.exists(QStringLiteral("eboot.bin"));
+					if (!u.title_id.isEmpty())
+						return u;
+				}
+				for (const QFileInfo& sub : d.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot))
+					next << sub.absoluteFilePath();
+			}
+			level = next;
+		}
+		return std::nullopt;
+	}
+
+	QString PlacementFor(const Unpacked& content, const QString& games_dir, const std::vector<Game>& existing, QString* reason)
+	{
+		// Title IDs become folder names: keep to what a title ID can hold.
+		static const QRegularExpression valid(QStringLiteral("^[A-Z0-9]{4,16}$"));
+		if (!valid.match(content.title_id).hasMatch())
+		{
+			*reason = QStringLiteral("its title ID could not be read");
+			return {};
+		}
+		const QDir games(games_dir);
+		if (content.category.startsWith(QLatin1String("ac")))
+		{
+			*reason = QStringLiteral("it is an add-on (DLC), which ArnaSX2 does not place yet");
+			return {};
+		}
+		if (content.category.startsWith(QLatin1String("gp")))
+		{
+			// An update sits next to its game as "<game folder>-UPDATE".
+			QString base = games.filePath(content.title_id);
+			for (const Game& g : existing)
+			{
+				if (g.platform == Platform::PS4 && g.title_id.compare(content.title_id, Qt::CaseInsensitive) == 0)
+					base = QDir::fromNativeSeparators(g.dir);
+			}
+			const QString target = base + QStringLiteral("-UPDATE");
+			if (QFileInfo::exists(target))
+			{
+				*reason = QStringLiteral("an update is already unpacked for this game");
+				return {};
+			}
+			return target;
+		}
+		if (!content.has_eboot)
+		{
+			*reason = QStringLiteral("there is no game program (eboot.bin) in it");
+			return {};
+		}
+		for (const Game& g : existing)
+		{
+			if (g.platform == Platform::PS4 && g.title_id.compare(content.title_id, Qt::CaseInsensitive) == 0)
+			{
+				*reason = QStringLiteral("this game is already in your library");
+				return {};
+			}
+		}
+		const QString target = games.filePath(content.title_id);
+		if (QFileInfo::exists(target))
+		{
+			*reason = QStringLiteral("a folder named %1 already exists").arg(content.title_id);
+			return {};
+		}
+		return target;
 	}
 
 	QStringList Folders()

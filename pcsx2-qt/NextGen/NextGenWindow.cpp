@@ -21,6 +21,7 @@
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QPointer>
 #include <QtCore/QProcess>
+#include <QtCore/QStorageInfo>
 #include <QtCore/QProcessEnvironment>
 #include <QtCore/QTimer>
 #include <QtCore/QUrl>
@@ -39,10 +40,12 @@
 #include <QtWidgets/QListWidget>
 #include <QtWidgets/QMenu>
 #include <QtWidgets/QMessageBox>
+#include <QtWidgets/QProgressDialog>
 #include <QtWidgets/QPushButton>
 #include <QtWidgets/QToolButton>
 #include <QtWidgets/QVBoxLayout>
 
+#include <cstring>
 #include <ctime>
 #include <mutex>
 
@@ -286,11 +289,23 @@ namespace
 		const PS4Tuning::Diagnosis why = PS4Tuning::DiagnoseLog(s_running.ps5, PS4Tuning::RunLogTail(s_running.ps5, 400));
 		if (!why.crashed)
 			return;
+		// When one of the game's compatibility switches addresses this error and it is off, turn it on,
+		// so trying again is the only thing left to do.
+		QString advice = why.advice;
+		if (why.fix_option && !PS4Tuning::GetOption(s_running.title_id, s_running.ps5, why.fix_option))
+		{
+			PS4Tuning::SetOption(s_running.title_id, why.fix_option, true);
+			for (const PS4Tuning::Option& o : PS4Tuning::Options(s_running.ps5))
+			{
+				if (std::strcmp(o.key, why.fix_option) == 0)
+					advice = tr("ArnaSX2 has switched on \"%1\" for this game. Start it again.\n\n").arg(tr(o.label)) + advice;
+			}
+		}
 		QMessageBox box(g_main_window);
 		box.setIcon(QMessageBox::Warning);
 		box.setWindowTitle(tr("%1 stopped").arg(s_running.title));
 		box.setText(why.headline);
-		box.setInformativeText(why.advice);
+		box.setInformativeText(advice);
 		box.setDetailedText(why.detail);
 		QPushButton* settings = box.addButton(tr("Game Settings"), QMessageBox::ActionRole);
 		QPushButton* report = box.addButton(tr("Report a Problem"), QMessageBox::ActionRole);
@@ -665,19 +680,183 @@ void NextGenWindow::ShowPackageHelp(QWidget* parent)
 									 QCoreApplication::translate("NextGenWindow", "%n .pkg file(s) in your game folders cannot be played as they are.", nullptr, static_cast<int>(packages.size())));
 	box.setInformativeText(tr(
 		"A .pkg is a packed installer. The PS4 and PS5 engines only run a game that has been unpacked into a folder "
-		"(with eboot.bin and a sce_sys folder inside). ArnaSX2 does not unpack .pkg files.\n\n"
-		"What to do:\n"
-		"1. Unpack each .pkg on your PC with a PKG extractor tool, into its own folder.\n"
-		"2. Put that folder inside one of your game folders.\n"
-		"3. Press F5 in ArnaSX2. The game appears under PS4 or PS5.\n\n"
-		"A game update .pkg is unpacked the same way, into a folder named like the game's folder with -UPDATE at the end."));
+		"(with eboot.bin and a sce_sys folder inside).\n\n"
+		"Press Unpack Now and ArnaSX2 runs a PKG extractor tool on each file, puts the game (or its update) in the right "
+		"folder and adds it to your library. ArnaSX2 does not include the tool itself: you add one the first time.\n\n"
+		"This works for PS4 .pkg files. PS5 games must already be in folder form."));
 	if (!packages.isEmpty())
 		box.setDetailedText(packages.join(QLatin1Char('\n')));
+	QPushButton* unpack = packages.isEmpty() ? nullptr : box.addButton(tr("Unpack Now"), QMessageBox::AcceptRole);
 	QPushButton* open = packages.isEmpty() ? nullptr : box.addButton(tr("Open Folder"), QMessageBox::ActionRole);
 	box.addButton(QMessageBox::Close);
 	box.exec();
+	if (unpack && box.clickedButton() == unpack)
+	{
+		UnpackPackages(parent);
+		return;
+	}
 	if (open && box.clickedButton() == open)
 		QtUtils::OpenURL(parent, QUrl::fromLocalFile(QFileInfo(packages.first()).absolutePath()));
+}
+
+namespace
+{
+	constexpr const char* PKG_TOOL_PAGE = "https://github.com/AzaharPlus/shadPS4Plus/releases";
+
+	/// The PKG extractor tool the player added (ArnaSX2 does not include one), or empty.
+	QString PkgTool()
+	{
+		const QString tool = QString::fromStdString(Host::GetBaseStringSettingValue("ArnaSX2", "PkgExtractorTool", ""));
+		return (!tool.isEmpty() && QFileInfo(tool).isFile()) ? tool : QString();
+	}
+
+	/// Asks for the tool once. Returns its path, or empty when the player cancels.
+	QString AskForPkgTool(QWidget* parent)
+	{
+		for (;;)
+		{
+			QMessageBox box(parent);
+			box.setIcon(QMessageBox::Question);
+			box.setWindowTitle(tr("PKG extractor tool"));
+			box.setText(tr("To unpack .pkg files, ArnaSX2 needs a PKG extractor tool that you add once."));
+			box.setInformativeText(tr(
+				"ArnaSX2 does not include one. A tool that works the way ArnaSX2 expects is pkg_extractor from the shadPS4Plus "
+				"project (any tool run as: tool <file.pkg> <output folder> will do).\n\n"
+				"1. Press Get the Tool and download the PKG extractor for Windows.\n"
+				"2. Unzip it somewhere it can stay.\n"
+				"3. Press Choose Tool File and pick pkg_extractor.exe."));
+			QPushButton* get = box.addButton(tr("Get the Tool"), QMessageBox::ActionRole);
+			QPushButton* choose = box.addButton(tr("Choose Tool File..."), QMessageBox::AcceptRole);
+			box.addButton(QMessageBox::Cancel);
+			box.exec();
+			if (box.clickedButton() == get)
+			{
+				QtUtils::OpenURL(parent, QUrl(QString::fromLatin1(PKG_TOOL_PAGE)));
+				continue; // back to the same question once the browser is open
+			}
+			if (box.clickedButton() != choose)
+				return {};
+			const QString file = QFileDialog::getOpenFileName(parent, tr("Choose the PKG extractor tool"), QString(),
+#ifdef _WIN32
+				tr("Programs (*.exe);;All files (*)"));
+#else
+				tr("All files (*)"));
+#endif
+			if (file.isEmpty())
+				continue;
+			Host::SetBaseStringSettingValue("ArnaSX2", "PkgExtractorTool", QDir::toNativeSeparators(file).toStdString().c_str());
+			Host::CommitBaseSettingChanges();
+			return file;
+		}
+	}
+
+	/// Runs the tool on one .pkg and puts the result where shadPS4 looks for it. Returns a line for the summary.
+	QString UnpackOne(QWidget* parent, const QString& tool, const QString& pkg, bool* cancelled)
+	{
+		const QFileInfo pkg_info(pkg);
+		const QString name = pkg_info.fileName();
+		const QString games_dir = pkg_info.absolutePath();
+		const QStorageInfo storage(games_dir);
+		// Unpacked content is about as big as the .pkg itself.
+		if (storage.isValid() && storage.bytesAvailable() < pkg_info.size() + pkg_info.size() / 10)
+			return tr("✗ %1: not enough free space (%2 GB needed, %3 GB free)")
+				.arg(name)
+				.arg(QString::number(pkg_info.size() * 1.1 / 1073741824.0, 'f', 1), QString::number(storage.bytesAvailable() / 1073741824.0, 'f', 1));
+
+		const QString work = QDir(games_dir).filePath(QStringLiteral("_arnasx2_unpacking_") + pkg_info.completeBaseName());
+		QDir(work).removeRecursively(); // only ever ArnaSX2's own leftover from a cancelled run
+		QDir().mkpath(work);
+
+		QProcess proc;
+		proc.setProcessChannelMode(QProcess::MergedChannels);
+		proc.setWorkingDirectory(QFileInfo(tool).absolutePath());
+		proc.start(tool, {QDir::toNativeSeparators(pkg), QDir::toNativeSeparators(work)});
+		QProgressDialog progress(tr("Unpacking %1...\nBig games take several minutes.").arg(name), tr("Cancel"), 0, 0, parent);
+		progress.setWindowTitle(tr("Unpack .pkg"));
+		progress.setWindowModality(Qt::WindowModal);
+		progress.setMinimumDuration(0);
+		QByteArray output;
+		if (!proc.waitForStarted(10000))
+		{
+			QDir(work).removeRecursively();
+			return tr("✗ %1: the tool could not be started (%2)").arg(name, proc.errorString());
+		}
+		while (proc.state() != QProcess::NotRunning)
+		{
+			QApplication::processEvents(QEventLoop::AllEvents, 100);
+			proc.waitForFinished(100);
+			output += proc.readAll();
+			if (output.size() > 64 * 1024)
+				output = output.right(32 * 1024);
+			if (progress.wasCanceled())
+			{
+				proc.kill();
+				proc.waitForFinished(5000);
+				QDir(work).removeRecursively();
+				*cancelled = true;
+				return tr("✗ %1: cancelled").arg(name);
+			}
+		}
+		output += proc.readAll();
+		progress.close();
+
+		const auto fail = [&](const QString& why) {
+			QDir(work).removeRecursively();
+			const QString tail = QString::fromLocal8Bit(output).trimmed().right(300);
+			return tr("✗ %1: %2").arg(name, why) + (tail.isEmpty() ? QString() : QStringLiteral("\n    ") + tail);
+		};
+		const std::optional<Unpacked> content = FindUnpacked(work);
+		if (!content)
+			return fail(proc.exitCode() != 0 ? tr("the tool reported an error (code %1)").arg(proc.exitCode()) :
+											   tr("the tool finished but no game files were found in its output"));
+		QStringList roots = Folders();
+		roots << games_dir;
+		QString reason;
+		const QString target = PlacementFor(*content, games_dir, Scan(roots), &reason);
+		if (target.isEmpty())
+			return fail(reason);
+		if (!QDir().rename(content->dir, target))
+			return fail(tr("could not move it to %1").arg(QDir::toNativeSeparators(target)));
+		QDir(work).removeRecursively(); // what is left of the tool's wrapper folders
+		return tr("✓ %1 → %2").arg(name, QFileInfo(target).fileName());
+	}
+} // namespace
+
+void NextGenWindow::UnpackPackages(QWidget* parent)
+{
+	const QStringList packages = Packages();
+	if (packages.isEmpty())
+	{
+		QMessageBox::information(parent, tr("Unpack .pkg"), tr("No .pkg files were found in your game folders. Put them in a game folder and press F5."));
+		return;
+	}
+	if (s_running.pid > 0 && PidRunning(s_running.pid))
+	{
+		QMessageBox::information(parent, tr("Unpack .pkg"), tr("Close the running game first."));
+		return;
+	}
+	QString tool = PkgTool();
+	if (tool.isEmpty())
+		tool = AskForPkgTool(parent);
+	if (tool.isEmpty())
+		return;
+	QStringList summary;
+	bool cancelled = false;
+	for (const QString& pkg : packages)
+	{
+		summary << UnpackOne(parent, tool, pkg, &cancelled);
+		if (cancelled)
+			break;
+	}
+	if (g_main_window)
+		g_main_window->refreshGameList(false, false);
+	QMessageBox box(QMessageBox::Information, tr("Unpack .pkg"), tr("Finished. Unpacked games are in your library under PS4."), QMessageBox::Ok, parent);
+	box.setInformativeText(summary.join(QLatin1Char('\n')) +
+						   tr("\n\nThe .pkg files are left where they were. Once a game plays, you can delete its .pkg to free space."));
+	QPushButton* change = box.addButton(tr("Change Tool..."), QMessageBox::ActionRole);
+	box.exec();
+	if (box.clickedButton() == change)
+		AskForPkgTool(parent);
 }
 
 void NextGenWindow::ImportPS4SystemFiles(QWidget* parent)

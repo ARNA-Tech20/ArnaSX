@@ -91,6 +91,7 @@ namespace PS4Tuning
 		QString headline; // one line for the player
 		QString detail;   // the log's own error line(s)
 		QString advice;   // what to try, may be empty
+		const char* fix_option = nullptr; // a compatibility switch that addresses it, if there is one
 	};
 	Diagnosis DiagnoseLog(bool ps5, const QString& log_text);
 	/// The last @p max_lines lines of the last PS4/PS5 run (ArnaSX2's capture plus shadPS4's own log).

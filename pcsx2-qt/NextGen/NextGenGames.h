@@ -42,6 +42,21 @@ namespace NextGenGames
 	/// a game has to be unpacked into a folder first, which ArnaSX2 does not do.
 	QStringList FindPackages(const QStringList& roots);
 
+	/// What a PKG extractor tool left in a folder: the content folder (the one holding sce_sys/param.sfo),
+	/// found up to three levels down whatever layout the tool uses.
+	struct Unpacked
+	{
+		QString dir;
+		QString title_id;
+		QString category; // param.sfo CATEGORY: "gd" game, "gp" update (patch), "ac" add-on
+		bool has_eboot = false;
+	};
+	std::optional<Unpacked> FindUnpacked(const QString& root);
+	/// Where unpacked content belongs under @p games_dir so shadPS4 finds it: a game in "<TITLE_ID>",
+	/// an update in "<its game's folder>-UPDATE". Empty with @p reason when it should not be placed
+	/// (already there, an add-on, nothing playable).
+	QString PlacementFor(const Unpacked& content, const QString& games_dir, const std::vector<Game>& existing, QString* reason);
+
 	QStringList Folders();
 	void SetFolders(const QStringList& folders);
 

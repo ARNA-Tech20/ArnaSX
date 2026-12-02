@@ -207,6 +207,8 @@
     <addaction name="actionOpenDataDirectory"/>
     <addaction name="actionCoverDownloader"/>
     <addaction name="actionConvertToChd"/>
+    <addaction name="actionImportPs2Save"/>
+    <addaction name="actionPlayStats"/>
     <addaction name="actionControllerTester"/>
     <addaction name="actionToggleSoftwareRendering"/>
     <addaction name="separator"/>
@@ -1099,6 +1101,22 @@
    </property>
    <property name="text">
     <string>Convert ISO/CUE to &amp;CHD...</string>
+   </property>
+  </action>
+  <action name="actionPlayStats">
+   <property name="icon">
+    <iconset theme="dashboard-line"/>
+   </property>
+   <property name="text">
+    <string>&amp;Play Statistics...</string>
+   </property>
+  </action>
+  <action name="actionImportPs2Save">
+   <property name="icon">
+    <iconset theme="save-3-line"/>
+   </property>
+   <property name="text">
+    <string>&amp;Import PS2 Save (.psu/.max/.cbs)...</string>
    </property>
   </action>
   <action name="actionInputRecOpenViewer">

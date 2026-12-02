@@ -50,6 +50,10 @@ target_sources(pcsx2-qt PRIVATE
 	GameList/GameHeroWidget.cpp
 	Tools/ChdConvertDialog.cpp
 	Tools/ChdConvertDialog.h
+	Tools/SaveImportAction.cpp
+	Tools/SaveImportAction.h
+	Tools/PlayStatsDialog.cpp
+	Tools/PlayStatsDialog.h
 	GameList/GameHeroWidget.h
 	GameList/GameListModel.cpp
 	GameList/GameListModel.h

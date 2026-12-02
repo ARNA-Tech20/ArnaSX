@@ -101,6 +101,12 @@
     <ClCompile Include="Tools\ChdConvertDialog.cpp">
       <Filter>GameList</Filter>
     </ClCompile>
+    <ClCompile Include="Tools\SaveImportAction.cpp">
+      <Filter>GameList</Filter>
+    </ClCompile>
+    <ClCompile Include="Tools\PlayStatsDialog.cpp">
+      <Filter>GameList</Filter>
+    </ClCompile>
     <ClCompile Include="GameList\GameListModel.cpp">
       <Filter>GameList</Filter>
     </ClCompile>

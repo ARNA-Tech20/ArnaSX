@@ -1140,6 +1140,27 @@ void GameList::AddPlayedTimeForSerial(const std::string& serial, std::time_t las
 		return;
 
 	const PlayedTimeEntry pt(UpdatePlayedTimeFile(GetPlayedTimeFile(), serial, last_time, add_time));
+
+	// ArnaSX2: one line per session ("YYYY-MM-DD serial seconds", local date the session ended),
+	// so Tools > Play Statistics can show the last 7/30 days and a daily chart.
+	if (add_time > 0)
+	{
+		const std::time_t when = last_time ? last_time : std::time(nullptr);
+		std::tm tm_local = {};
+#ifdef _WIN32
+		localtime_s(&tm_local, &when);
+#else
+		localtime_r(&when, &tm_local);
+#endif
+		char day[16];
+		std::strftime(day, sizeof(day), "%Y-%m-%d", &tm_local);
+		const std::string log_path = Path::Combine(EmuFolders::Settings, "playlog.dat");
+		if (auto fp = FileSystem::OpenManagedCFile(log_path.c_str(), "ab"))
+		{
+			const std::string line = fmt::format("{} {} {}\n", day, serial, static_cast<u64>(add_time));
+			std::fwrite(line.data(), line.size(), 1, fp.get());
+		}
+	}
 	Console.WriteLn("Add %u seconds play time to %s -> now %u", static_cast<unsigned>(add_time), serial.c_str(),
 		static_cast<unsigned>(pt.total_played_time));
 

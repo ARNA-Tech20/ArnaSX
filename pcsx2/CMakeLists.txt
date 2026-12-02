@@ -124,6 +124,7 @@ set(pcsx2Sources
 	SIO/Multitap/MultitapProtocol.cpp
 	SIO/Memcard/MemoryCardFile.cpp
 	SIO/Memcard/MemoryCardFolder.cpp
+	SIO/Memcard/ArnaSaveImport.cpp
 	SIO/Memcard/MemoryCardProtocol.cpp
 	SourceLog.cpp
 	SPR.cpp
@@ -200,6 +201,7 @@ set(pcsx2Headers
 	SIO/Multitap/MultitapProtocol.h
 	SIO/Memcard/MemoryCardFile.h
 	SIO/Memcard/MemoryCardFolder.h
+	SIO/Memcard/ArnaSaveImport.h
 	SIO/Memcard/MemoryCardProtocol.h
 	SPR.h
 	SupportURLs.h

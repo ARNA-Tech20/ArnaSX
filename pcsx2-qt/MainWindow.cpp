@@ -11,6 +11,8 @@
 #include "LogWindow.h"
 #include "MainWindow.h"
 #include "Tools/ChdConvertDialog.h"
+#include "Tools/SaveImportAction.h"
+#include "Tools/PlayStatsDialog.h"
 #include "QtHost.h"
 #include "QtUtils.h"
 #include "SettingWidgetBinder.h"
@@ -52,6 +54,9 @@
 #include "common/CocoaTools.h"
 #include "common/FileSystem.h"
 #include "common/Path.h"
+#include "common/StringUtil.h"
+
+#include <regex>
 
 #include <QtCore/QDateTime>
 #include <QtCore/QDir>
@@ -634,6 +639,9 @@ void MainWindow::connectSignals()
 	SettingWidgetBinder::BindWidgetToBoolSetting(nullptr, m_ui.actionInputRecConsoleLogs, "Logging", "EnableInputRecordingLogs", false);
 	SettingWidgetBinder::BindWidgetToBoolSetting(nullptr, m_ui.actionInputRecControllerLogs, "Logging", "EnableControllerLogs", false);
 	connect(m_ui.actionInputRecOpenViewer, &QAction::triggered, this, &MainWindow::onInputRecOpenViewer);
+	// ArnaSX2: import saves downloaded from the internet into a memory card.
+	connect(m_ui.actionPlayStats, &QAction::triggered, this, [this]() { PlayStatsDialog::Show(this); });
+	connect(m_ui.actionImportPs2Save, &QAction::triggered, this, [this]() { SaveImportAction::Run(this); });
 	// ArnaSX2: ISO/CUE -> CHD converter (bundled MAME chdman).
 	connect(m_ui.actionConvertToChd, &QAction::triggered, this, [this]() {
 		ChdConvertDialog* dlg = new ChdConvertDialog(this);
@@ -2043,9 +2051,102 @@ void MainWindow::onRemoveDiscActionTriggered()
 	g_emu_thread->changeDisc(CDVD_SourceType::NoDisc, QString());
 }
 
+// ArnaSX2: multi-disc games. Files of one set carry a disc number ("Disc 1", "CD2", "disk-3")
+// and match once it is taken out — the same rule as the Android build's DiscSwap.
+namespace ArnaDiscSet
+{
+	static const std::regex& Marker()
+	{
+		static const std::regex re(R"((?:^|[^A-Za-z0-9])(?:disc|disk|cd)\s*[._-]?\s*(\d{1,2})(?![0-9]))", std::regex::icase);
+		return re;
+	}
+
+	static std::optional<int> Number(const std::string& file_name)
+	{
+		std::smatch m;
+		const std::string stem(Path::StripExtension(file_name));
+		if (!std::regex_search(stem, m, Marker()))
+			return std::nullopt;
+		return StringUtil::FromChars<int>(m[1].str());
+	}
+
+	static std::string Family(const std::string& file_name)
+	{
+		const std::string stem(Path::StripExtension(file_name));
+		if (!std::regex_search(stem, Marker()))
+			return {};
+		std::string key;
+		bool space = false;
+		for (const char ch : std::regex_replace(stem, Marker(), " "))
+		{
+			if (std::isalnum(static_cast<unsigned char>(ch)))
+			{
+				if (space && !key.empty())
+					key.push_back(' ');
+				key.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(ch))));
+				space = false;
+			}
+			else
+			{
+				space = true;
+			}
+		}
+		return key + "." + StringUtil::toLower(Path::GetExtension(file_name));
+	}
+} // namespace ArnaDiscSet
+
 void MainWindow::onChangeDiscMenuAboutToShow()
 {
-	// TODO: This is where we would populate the playlist if there is one.
+	// ArnaSX2: list this game's other discs from the library at the top of Change Disc.
+	for (QAction* action : m_ui.menuChangeDisc->actions())
+	{
+		if (action->property("arnaDiscSet").toBool())
+		{
+			m_ui.menuChangeDisc->removeAction(action);
+			action->deleteLater();
+		}
+	}
+	if (s_current_disc_path.isEmpty())
+		return;
+
+	const std::string current = s_current_disc_path.toStdString();
+	const std::string family = ArnaDiscSet::Family(std::string(Path::GetFileName(current)));
+	if (family.empty())
+		return;
+
+	std::vector<std::pair<int, std::string>> discs;
+	{
+		auto lock = GameList::GetLock();
+		for (u32 i = 0; i < GameList::GetEntryCount(); i++)
+		{
+			const GameList::Entry* entry = GameList::GetEntryByIndex(i);
+			if (!entry || entry->type != GameList::EntryType::PS2Disc)
+				continue;
+			const std::string name(Path::GetFileName(entry->path));
+			if (ArnaDiscSet::Family(name) == family)
+				discs.emplace_back(ArnaDiscSet::Number(name).value_or(99), entry->path);
+		}
+	}
+	std::sort(discs.begin(), discs.end());
+	discs.erase(std::unique(discs.begin(), discs.end(), [](const auto& a, const auto& b) { return a.second == b.second; }), discs.end());
+	if (discs.size() < 2)
+		return;
+
+	QAction* first = m_ui.menuChangeDisc->actions().isEmpty() ? nullptr : m_ui.menuChangeDisc->actions().first();
+	for (const auto& [number, path] : discs)
+	{
+		QAction* action = new QAction(tr("Disc %1  (%2)").arg(number).arg(QtUtils::StringViewToQString(Path::GetFileName(path))), m_ui.menuChangeDisc);
+		action->setProperty("arnaDiscSet", true);
+		action->setCheckable(true);
+		action->setChecked(path == current);
+		const QString qpath = QString::fromStdString(path);
+		connect(action, &QAction::triggered, this, [qpath]() { g_emu_thread->changeDisc(CDVD_SourceType::Iso, qpath); });
+		m_ui.menuChangeDisc->insertAction(first, action);
+	}
+	QAction* separator = new QAction(m_ui.menuChangeDisc);
+	separator->setSeparator(true);
+	separator->setProperty("arnaDiscSet", true);
+	m_ui.menuChangeDisc->insertAction(first, separator);
 }
 
 void MainWindow::onChangeDiscMenuAboutToHide()

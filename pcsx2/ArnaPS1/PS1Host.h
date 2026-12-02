@@ -54,6 +54,11 @@ namespace ArnaPS1
 		std::string save_dir;    ///< memory cards: <save_dir>/pcsx-card1.mcd, shared by every PS1 game
 		std::string state_path;  ///< quick-resume state file; empty to disable
 		bool resume = false;     ///< load state_path once the game is running
+		/// Every disc of a multi-disc game, in order (Change disc). game_path should be one of them;
+		/// empty or one entry for a single-disc game.
+		std::vector<std::string> discs;
+		/// Where the generated playlist for discs goes (next to the resume state).
+		std::string playlist_path;
 		std::map<std::string, std::string> options; ///< extra core options, override the defaults
 	};
 
@@ -88,6 +93,14 @@ namespace ArnaPS1
 		void SetFastForward(bool on) { m_fast_forward.store(on); }
 		void Reset();
 
+		/// Discs: count, the one in the drive (0-based) and swapping (eject, change, close the lid).
+		int DiscCount() const { return m_disc_count.load(); }
+		int CurrentDisc() const { return m_disc_index.load(); }
+		void SwapDisc(int index);
+
+		/// Changes an engine option while running (e.g. resolution); the engine picks it up next frame.
+		void SetOption(const std::string& key, const std::string& value);
+
 		/// Queues a save state to @p path; the result arrives through @p done on the run thread.
 		void SaveState(const std::string& path, std::function<void(bool)> done = {});
 		void LoadState(const std::string& path, std::function<void(bool)> done = {});
@@ -114,9 +127,10 @@ namespace ArnaPS1
 		struct Core;
 		struct Command
 		{
-			enum class Type { Save, Load, Reset } type;
+			enum class Type { Save, Load, Reset, SwapDisc } type;
 			std::string path;
 			std::function<void(bool)> done;
+			int index = 0;
 		};
 
 		void RunThread(Config config, std::promise<std::string>* started);
@@ -167,6 +181,15 @@ namespace ArnaPS1
 
 		std::string m_title;
 
+		// disc control (from the engine) and live option changes
+		struct DiskControl;
+		std::unique_ptr<DiskControl> m_disk;
+		std::atomic<int> m_disc_count{1};
+		std::atomic<int> m_disc_index{0};
+		std::mutex m_option_mutex;
+		std::map<std::string, std::string> m_live_options;
+		std::atomic<bool> m_options_changed{false};
+
 		static Host* s_active;
 	};
 
@@ -175,4 +198,10 @@ namespace ArnaPS1
 
 	/// True for file names a PS1 game can be loaded from.
 	bool IsPS1Extension(const std::string& path);
+
+	/// The disc number in a file name ("Disc 2", "CD2", "disk-3"), or 0 when it has none.
+	int DiscNumber(const std::string& file_name);
+	/// Files of the same multi-disc set as @p path in its folder (same name once the disc number is
+	/// taken out, .cue preferred over .bin), in disc order. Just @p path for a single-disc game.
+	std::vector<std::string> FindDiscSet(const std::string& path);
 } // namespace ArnaPS1

@@ -9,8 +9,10 @@
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <future>
+#include <regex>
 
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -51,6 +53,105 @@ namespace ArnaPS1
 	} // namespace
 
 	Host* Host::s_active = nullptr;
+
+	struct Host::DiskControl
+	{
+		retro_disk_control_ext_callback cb = {};
+		bool ext = false;
+	};
+
+	namespace
+	{
+		const std::regex& DiscMarker()
+		{
+			static const std::regex re(R"((?:^|[^A-Za-z0-9])(?:disc|disk|cd)\s*[._-]?\s*(\d{1,2})(?![0-9]))", std::regex::icase);
+			return re;
+		}
+
+		std::string StemOf(const std::string& name)
+		{
+			const size_t dot = name.find_last_of('.');
+			return dot == std::string::npos ? name : name.substr(0, dot);
+		}
+
+		/// Lower-case name with the disc number taken out, or empty when the name has no disc number.
+		std::string DiscFamily(const std::string& file_name)
+		{
+			const std::string stem = StemOf(file_name);
+			if (!std::regex_search(stem, DiscMarker()))
+				return {};
+			std::string key;
+			bool space = false;
+			for (char ch : std::regex_replace(stem, DiscMarker(), " "))
+			{
+				if (std::isalnum(static_cast<unsigned char>(ch)))
+				{
+					if (space && !key.empty())
+						key.push_back(' ');
+					key.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(ch))));
+					space = false;
+				}
+				else
+					space = true;
+			}
+			return key;
+		}
+	} // namespace
+
+	int DiscNumber(const std::string& file_name)
+	{
+		std::smatch m;
+		const std::string stem = StemOf(file_name);
+		if (!std::regex_search(stem, m, DiscMarker()))
+			return 0;
+		return std::atoi(m[1].str().c_str());
+	}
+
+	std::vector<std::string> FindDiscSet(const std::string& path)
+	{
+		namespace fs = std::filesystem;
+		const fs::path p = fs::path(reinterpret_cast<const char8_t*>(path.c_str()));
+		auto u8 = [](const fs::path& x) { const auto s = x.u8string(); return std::string(s.begin(), s.end()); };
+		const std::string family = DiscFamily(u8(p.filename()));
+		if (family.empty())
+			return {path};
+		std::map<int, std::string> by_disc;
+		std::error_code ec;
+		for (const auto& e : fs::directory_iterator(p.parent_path(), ec))
+		{
+			if (!e.is_regular_file(ec))
+				continue;
+			const std::string name = u8(e.path().filename());
+			const std::string ext = ToLower(name.substr(name.find_last_of('.') + 1));
+			if (ext != "cue" && ext != "chd" && ext != "pbp" && ext != "iso" && ext != "bin" && ext != "img")
+				continue;
+			if (DiscFamily(name) != family)
+				continue;
+			const int n = DiscNumber(name);
+			auto it = by_disc.find(n);
+			// One file per disc: the .cue wins over its .bin, any image wins over nothing.
+			if (it == by_disc.end() || ext == "cue")
+				by_disc[n] = u8(e.path());
+		}
+		std::vector<std::string> out;
+		for (auto& [n, f] : by_disc)
+			out.push_back(f);
+		return out.size() > 1 ? out : std::vector<std::string>{path};
+	}
+
+	void Host::SwapDisc(int index)
+	{
+		Command c{Command::Type::SwapDisc, {}, {}};
+		c.index = index;
+		Enqueue(std::move(c));
+	}
+
+	void Host::SetOption(const std::string& key, const std::string& value)
+	{
+		std::unique_lock lock(m_option_mutex);
+		m_live_options[key] = value;
+		m_options_changed = true;
+	}
 
 	struct Host::Core
 	{
@@ -337,6 +438,12 @@ namespace ArnaPS1
 	void Host::RunThread(Config config, std::promise<std::string>* started)
 	{
 		m_core = std::make_unique<Core>();
+		m_disk = std::make_unique<DiskControl>();
+		{
+			std::unique_lock lock(m_option_mutex);
+			m_live_options.clear();
+			m_options_changed = false;
+		}
 		std::string error;
 		if (!m_core->Open(config.core_path, &error))
 		{
@@ -358,8 +465,29 @@ namespace ArnaPS1
 		m_core->get_system_info(&sys);
 		Log(1, "Engine: %s %s", sys.library_name ? sys.library_name : "?", sys.library_version ? sys.library_version : "");
 
+		// A multi-disc game loads as a playlist of all its discs, starting on the one picked.
+		std::string load_path = config.game_path;
+		int initial_disc = 0;
+		if (config.discs.size() > 1 && !config.playlist_path.empty())
+		{
+			std::ofstream m3u(config.playlist_path, std::ios::trunc);
+			for (size_t i = 0; i < config.discs.size(); i++)
+			{
+				m3u << config.discs[i] << "\n";
+				if (config.discs[i] == config.game_path)
+					initial_disc = static_cast<int>(i);
+			}
+			if (m3u.good())
+			{
+				m3u.close();
+				load_path = config.playlist_path;
+				if (m_disk && m_disk->ext && m_disk->cb.set_initial_image)
+					m_disk->cb.set_initial_image(static_cast<unsigned>(initial_disc), config.discs[initial_disc].c_str());
+			}
+		}
+
 		retro_game_info game = {};
-		game.path = config.game_path.c_str();
+		game.path = load_path.c_str();
 		std::vector<uint8_t> blob;
 		if (!sys.need_fullpath)
 		{
@@ -375,6 +503,11 @@ namespace ArnaPS1
 			return;
 		}
 		m_core->game_loaded = true;
+		if (m_disk && m_disk->cb.get_num_images)
+		{
+			m_disc_count = std::max(1, static_cast<int>(m_disk->cb.get_num_images()));
+			m_disc_index = m_disk->cb.get_image_index ? static_cast<int>(m_disk->cb.get_image_index()) : 0;
+		}
 		m_core->set_controller_port_device(0, DEVICE_DUALSHOCK);
 		m_core->set_controller_port_device(1, DEVICE_DUALSHOCK);
 
@@ -412,6 +545,14 @@ namespace ArnaPS1
 					case Command::Type::Save: ok = DoSaveState(cmd.path); break;
 					case Command::Type::Load: ok = DoLoadState(cmd.path); break;
 					case Command::Type::Reset: m_core->reset(); break;
+					case Command::Type::SwapDisc:
+						ok = m_disk && m_disk->cb.set_eject_state && m_disk->cb.set_image_index &&
+							 m_disk->cb.set_eject_state(true) && m_disk->cb.set_image_index(static_cast<unsigned>(cmd.index)) &&
+							 m_disk->cb.set_eject_state(false);
+						if (ok)
+							m_disc_index = cmd.index;
+						Log(1, "Disc %d %s", cmd.index + 1, ok ? "inserted" : "could not be inserted");
+						break;
 				}
 				if (cmd.done)
 					cmd.done(ok);
@@ -486,6 +627,14 @@ namespace ArnaPS1
 					{"pcsx_rearmed_rgb32_output", "enabled"},
 					{"pcsx_rearmed_drc", "enabled"},
 				};
+				{
+					std::unique_lock lock(h->m_option_mutex);
+					if (auto live = h->m_live_options.find(var->key); live != h->m_live_options.end())
+					{
+						var->value = live->second.c_str(); // stable: entries are only replaced between frames
+						return true;
+					}
+				}
 				if (auto it = h->m_config.options.find(var->key); it != h->m_config.options.end())
 					var->value = it->second.c_str();
 				else if (auto def = defaults.find(var->key); def != defaults.end())
@@ -495,7 +644,21 @@ namespace ArnaPS1
 				return true;
 			}
 			case RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE:
-				*static_cast<bool*>(data) = false;
+				*static_cast<bool*>(data) = h->m_options_changed.exchange(false);
+				return true;
+			case RETRO_ENVIRONMENT_SET_DISK_CONTROL_EXT_INTERFACE:
+				if (h->m_disk)
+				{
+					h->m_disk->cb = *static_cast<const retro_disk_control_ext_callback*>(data);
+					h->m_disk->ext = true;
+				}
+				return true;
+			case RETRO_ENVIRONMENT_SET_DISK_CONTROL_INTERFACE:
+				if (h->m_disk && !h->m_disk->ext)
+					std::memcpy(&h->m_disk->cb, data, sizeof(retro_disk_control_callback));
+				return true;
+			case RETRO_ENVIRONMENT_GET_DISK_CONTROL_INTERFACE_VERSION:
+				*static_cast<unsigned*>(data) = 1;
 				return true;
 			case RETRO_ENVIRONMENT_GET_CORE_OPTIONS_VERSION:
 				*static_cast<unsigned*>(data) = 0; // legacy SET_VARIABLES is enough: we answer GET_VARIABLE ourselves

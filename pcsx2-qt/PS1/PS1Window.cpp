@@ -29,6 +29,9 @@
 #include <QtCore/QPointer>
 #include <QtCore/QTimer>
 #include <QtGui/QCloseEvent>
+#include <QtGui/QContextMenuEvent>
+#include <QtWidgets/QApplication>
+#include <QtWidgets/QMenu>
 #include <QtGui/QKeyEvent>
 #include <QtGui/QPainter>
 #include <QtWidgets/QMessageBox>
@@ -147,6 +150,18 @@ bool PS1Window::Launch(QWidget* parent, const std::string& path, const std::stri
 	ArnaPS1::Config config;
 	config.core_path = core;
 	config.game_path = PreferCue(path);
+	// Every disc of a multi-disc game, so Change Disc works; start on the disc that was picked.
+	config.discs = ArnaPS1::FindDiscSet(config.game_path);
+	if (config.discs.size() > 1)
+	{
+		const int wanted = ArnaPS1::DiscNumber(std::string(Path::GetFileName(config.game_path)));
+		for (const std::string& d : config.discs)
+		{
+			if (ArnaPS1::DiscNumber(std::string(Path::GetFileName(d))) == wanted)
+				config.game_path = d;
+		}
+		config.playlist_path = Path::ReplaceExtension(ResumeStatePath(serial, path), "m3u");
+	}
 	config.system_dir = EmuFolders::Bios;        // a PS1 BIOS (scph*.bin) here is used; otherwise the built-in one
 	config.save_dir = EmuFolders::MemoryCards;   // pcsx-card1.mcd sits beside the PS2 cards and syncs with them
 	config.state_path = ResumeStatePath(serial, path);
@@ -157,6 +172,9 @@ bool PS1Window::Launch(QWidget* parent, const std::string& path, const std::stri
 	ArnaSaveSync::Pull();
 
 	PS1Window* window = new PS1Window(serial, title);
+	window->m_state_base = std::string(Path::ReplaceExtension(config.state_path, ""));
+	if (!window->m_state_base.empty() && window->m_state_base.back() == '.')
+		window->m_state_base.pop_back();
 	QString error;
 	if (!window->start(config, &error))
 	{
@@ -312,12 +330,53 @@ void PS1Window::paintEvent(QPaintEvent*)
 		const qreal h = target.width() / m_aspect;
 		target = QRectF(0, (height() - h) / 2.0, width(), h);
 	}
-	p.setRenderHint(QPainter::SmoothPixmapTransform);
+	const std::string picture = Host::GetBaseStringSettingValue("ArnaSX2", "PS1Picture", "smooth");
+	if (Host::GetBaseBoolSettingValue("ArnaSX2", "PS1Stretch", false))
+		target = QRectF(rect());
+	else if (picture != "smooth")
+	{
+		// Sharp pixels: the largest whole-number scale that fits, so every PS1 pixel is the same size.
+		const int k = std::max(1, std::min(width() / std::max(1, m_image.width()), height() / std::max(1, m_image.height())));
+		if (k >= 2)
+		{
+			const qreal w = m_image.width() * k * (m_aspect / (static_cast<qreal>(m_image.width()) / m_image.height()));
+			const qreal h = m_image.height() * k;
+			if (w <= width())
+				target = QRectF((width() - w) / 2.0, (height() - h) / 2.0, w, h);
+		}
+	}
+	p.setRenderHint(QPainter::SmoothPixmapTransform, picture == "smooth");
 	p.drawImage(target, m_image);
+	if (picture == "scanlines")
+	{
+		// Dark line under every PS1 line, like an old CRT TV.
+		const qreal step = target.height() / std::max(1, m_image.height());
+		if (step >= 2.0)
+		{
+			p.setPen(Qt::NoPen);
+			p.setBrush(QColor(0, 0, 0, 90));
+			for (qreal y = target.top() + step / 2.0; y < target.bottom(); y += step)
+				p.drawRect(QRectF(target.left(), y, target.width(), step / 2.0));
+		}
+	}
+	if (!m_osd.isEmpty() && m_osd_timer.isValid() && m_osd_timer.elapsed() < 2500)
+	{
+		QFont f = p.font();
+		f.setPointSizeF(f.pointSizeF() * 1.3);
+		f.setBold(true);
+		p.setFont(f);
+		const QRect box = p.fontMetrics().boundingRect(m_osd).adjusted(-14, -8, 14, 8).translated(20, 20 + p.fontMetrics().ascent());
+		p.setPen(Qt::NoPen);
+		p.setBrush(QColor(0, 0, 0, 170));
+		p.drawRoundedRect(box, 10, 10);
+		p.setPen(Qt::white);
+		p.drawText(box, Qt::AlignCenter, m_osd);
+	}
 	if (m_host.IsPaused())
 	{
 		p.setPen(Qt::white);
-		p.drawText(rect().adjusted(0, 12, 0, 0), Qt::AlignHCenter | Qt::AlignTop, tr("Paused (P to continue)"));
+		p.drawText(rect().adjusted(0, 12, 0, 0), Qt::AlignHCenter | Qt::AlignTop,
+			tr("Paused (P to continue, right-click for the menu)"));
 	}
 }
 
@@ -351,8 +410,31 @@ void PS1Window::keyPressEvent(QKeyEvent* event)
 				m_host.SetFastForward(true);
 				return;
 			case Qt::Key_F1:
-				m_host.Reset();
+				saveSlot();
 				return;
+			case Qt::Key_F2:
+				m_slot = m_slot % 5 + 1;
+				osd(tr("Save slot %1").arg(m_slot));
+				return;
+			case Qt::Key_F3:
+				loadSlot();
+				return;
+			case Qt::Key_F4:
+				if (m_host.DiscCount() > 1)
+				{
+					const int next = (m_host.CurrentDisc() + 1) % m_host.DiscCount();
+					m_host.SwapDisc(next);
+					osd(tr("Disc %1 of %2").arg(next + 1).arg(m_host.DiscCount()));
+				}
+				return;
+			case Qt::Key_R:
+				if (event->modifiers() & Qt::ControlModifier)
+				{
+					m_host.Reset();
+					osd(tr("Reset"));
+					return;
+				}
+				break;
 			default:
 				break;
 		}
@@ -368,6 +450,105 @@ void PS1Window::keyReleaseEvent(QKeyEvent* event)
 		return;
 	}
 	forwardKey(event, false);
+}
+
+std::string PS1Window::slotPath(int slot) const
+{
+	return m_state_base + ".slot" + std::to_string(slot);
+}
+
+void PS1Window::osd(const QString& text)
+{
+	m_osd = text;
+	m_osd_timer.start();
+	update();
+	QTimer::singleShot(2600, this, [this]() { update(); });
+}
+
+void PS1Window::saveSlot()
+{
+	const int slot = m_slot;
+	QPointer<PS1Window> self(this);
+	m_host.SaveState(slotPath(slot), [self, slot](bool ok) {
+		QMetaObject::invokeMethod(qApp, [self, slot, ok]() {
+			if (self)
+				self->osd(ok ? tr("Saved to slot %1").arg(slot) : tr("Could not save slot %1").arg(slot));
+		});
+	});
+}
+
+void PS1Window::loadSlot()
+{
+	const int slot = m_slot;
+	if (!FileSystem::FileExists(slotPath(slot).c_str()))
+	{
+		osd(tr("Slot %1 is empty").arg(slot));
+		return;
+	}
+	QPointer<PS1Window> self(this);
+	m_host.LoadState(slotPath(slot), [self, slot](bool ok) {
+		QMetaObject::invokeMethod(qApp, [self, slot, ok]() {
+			if (self)
+				self->osd(ok ? tr("Loaded slot %1").arg(slot) : tr("Could not load slot %1").arg(slot));
+		});
+	});
+}
+
+void PS1Window::contextMenuEvent(QContextMenuEvent* event)
+{
+	QMenu menu(this);
+	QMenu* save = menu.addMenu(tr("Save State"));
+	QMenu* load = menu.addMenu(tr("Load State"));
+	for (int s = 1; s <= 5; s++)
+	{
+		const bool used = FileSystem::FileExists(slotPath(s).c_str());
+		const QString label = tr("Slot %1%2").arg(s).arg(used ? QString() : tr(" (empty)"));
+		save->addAction(label, this, [this, s]() { m_slot = s; saveSlot(); });
+		QAction* l = load->addAction(label, this, [this, s]() { m_slot = s; loadSlot(); });
+		l->setEnabled(used);
+	}
+	if (m_host.DiscCount() > 1)
+	{
+		QMenu* discs = menu.addMenu(tr("Change Disc"));
+		for (int d = 0; d < m_host.DiscCount(); d++)
+		{
+			QAction* a = discs->addAction(tr("Disc %1").arg(d + 1), this, [this, d]() {
+				m_host.SwapDisc(d);
+				osd(tr("Disc %1 of %2").arg(d + 1).arg(m_host.DiscCount()));
+			});
+			a->setCheckable(true);
+			a->setChecked(d == m_host.CurrentDisc());
+		}
+	}
+	QMenu* picture = menu.addMenu(tr("Picture"));
+	const std::string current = Host::GetBaseStringSettingValue("ArnaSX2", "PS1Picture", "smooth");
+	for (const auto& [key, label] : {std::pair<const char*, QString>{"smooth", tr("Smooth")}, {"sharp", tr("Sharp Pixels")},
+			 {"scanlines", tr("CRT Scanlines")}})
+	{
+		QAction* a = picture->addAction(label, this, [this, key = std::string(key)]() {
+			Host::SetBaseStringSettingValue("ArnaSX2", "PS1Picture", key.c_str());
+			Host::CommitBaseSettingChanges();
+			update();
+		});
+		a->setCheckable(true);
+		a->setChecked(current == key);
+	}
+	picture->addSeparator();
+	QAction* stretch = picture->addAction(tr("Stretch to Window"), this, [this](bool on) {
+		Host::SetBaseBoolSettingValue("ArnaSX2", "PS1Stretch", on);
+		Host::CommitBaseSettingChanges();
+		update();
+	});
+	stretch->setCheckable(true);
+	stretch->setChecked(Host::GetBaseBoolSettingValue("ArnaSX2", "PS1Stretch", false));
+	menu.addSeparator();
+	menu.addAction(m_host.IsPaused() ? tr("Resume\tP") : tr("Pause\tP"), this, [this]() { m_host.SetPaused(!m_host.IsPaused()); update(); });
+	menu.addAction(isFullScreen() ? tr("Leave Fullscreen\tF11") : tr("Fullscreen\tF11"), this,
+		[this]() { isFullScreen() ? showNormal() : showFullScreen(); });
+	menu.addAction(tr("Reset\tCtrl+R"), this, [this]() { m_host.Reset(); osd(tr("Reset")); });
+	menu.addSeparator();
+	menu.addAction(tr("Save && Quit\tEsc"), this, &QWidget::close);
+	menu.exec(event->globalPos());
 }
 
 void PS1Window::mouseDoubleClickEvent(QMouseEvent*)

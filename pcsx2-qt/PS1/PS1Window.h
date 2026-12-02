@@ -39,6 +39,7 @@ protected:
 	void keyPressEvent(QKeyEvent* event) override;
 	void keyReleaseEvent(QKeyEvent* event) override;
 	void mouseDoubleClickEvent(QMouseEvent* event) override;
+	void contextMenuEvent(QContextMenuEvent* event) override;
 	void closeEvent(QCloseEvent* event) override;
 	void changeEvent(QEvent* event) override;
 
@@ -49,6 +50,10 @@ private:
 	void pollPad();
 	void audioThread();
 	void forwardKey(QKeyEvent* event, bool pressed);
+	std::string slotPath(int slot) const;
+	void saveSlot();
+	void loadSlot();
+	void osd(const QString& text);
 
 	ArnaPS1::Host m_host;
 	std::string m_serial;
@@ -63,4 +68,8 @@ private:
 
 	QElapsedTimer m_played;
 	QString m_title;
+	std::string m_state_base; // .../PS1/<game>, slot files add ".slotN"
+	int m_slot = 1;
+	QString m_osd;
+	QElapsedTimer m_osd_timer;
 };

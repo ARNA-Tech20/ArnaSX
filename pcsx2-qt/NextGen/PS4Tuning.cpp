@@ -851,6 +851,42 @@ namespace PS4Tuning
 				"Update your graphics driver.", nullptr},
 			{"No suitable Vulkan", "No suitable Vulkan", "No graphics card that supports Vulkan was found.", "Update your graphics driver.", nullptr},
 		};
+		// ArnaSX2's PS5 engine build says how full the graphics card's memory was when its driver gave up
+		// ("Memory heap 0 (graphics card): 7900 MB used of 8000 MB"). A full card is a different problem
+		// from a driver that crashed with room to spare, and no setting fixes it.
+		if (const qsizetype lost = find_last(QStringLiteral("--- Graphics device lost ---")); lost >= 0)
+		{
+			static const QRegularExpression heap(QStringLiteral(R"(\(graphics card\): (\d+) MB used of (\d+) MB)"));
+			QString gpu_name;
+			qint64 used = 0, budget = 0;
+			for (qsizetype i = lost + 1; i < lines.size() && i < lost + 12; i++)
+			{
+				if (lines[i].startsWith(QLatin1String("GPU: ")))
+					gpu_name = lines[i].mid(5).section(QLatin1String(" (vendor"), 0, 0).trimmed();
+				const QRegularExpressionMatch m = heap.match(lines[i]);
+				if (m.hasMatch())
+				{
+					used += m.captured(1).toLongLong();
+					budget += m.captured(2).toLongLong();
+				}
+			}
+			const QString detail = context(lost, 6);
+			if (budget > 0 && used * 100 >= budget * 90)
+				return {true, QStringLiteral("Your graphics card ran out of memory (%1 of %2 MB used).").arg(used).arg(budget), detail,
+					QStringLiteral("This game needs more graphics memory than %1 has. Close every other program (browsers use graphics "
+								   "memory too) and try again. If it still happens, this PC cannot run this game in the PS5 engine yet.")
+						.arg(gpu_name.isEmpty() ? QStringLiteral("this card") : gpu_name),
+					nullptr};
+			return {true,
+				QStringLiteral("The graphics driver stopped responding (%1, %2 of %3 MB of its memory in use).")
+					.arg(gpu_name.isEmpty() ? QStringLiteral("graphics card") : gpu_name)
+					.arg(used)
+					.arg(budget),
+				detail,
+				QStringLiteral("The card had memory to spare, so its driver crashed or took too long. Update the graphics driver, and keep Safe "
+							   "graphics ticked in Game Settings. If it still happens, send a report: this needs a fix in the PS5 engine."),
+				ps5 ? "SafeGraphics" : nullptr};
+		}
 		for (const Marker& m : gpu)
 		{
 			qsizetype at = find_last(QString::fromLatin1(m.text));

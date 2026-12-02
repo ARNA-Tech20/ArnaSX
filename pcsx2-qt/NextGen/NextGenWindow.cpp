@@ -3,6 +3,7 @@
 
 #include "NextGenWindow.h"
 #include "NextGenGames.h"
+#include "PS4Tuning.h"
 
 #include "QtHost.h"
 #include "QtUtils.h"
@@ -19,7 +20,14 @@
 #include <QtCore/QUrl>
 #include <QtGui/QPainter>
 #include <QtGui/QPainterPath>
+#include <QtWidgets/QApplication>
+#include <QtWidgets/QButtonGroup>
+#include <QtWidgets/QCheckBox>
+#include <QtWidgets/QDialog>
+#include <QtWidgets/QDialogButtonBox>
 #include <QtWidgets/QFileDialog>
+#include <QtWidgets/QRadioButton>
+#include <QtWidgets/QScrollArea>
 #include <QtWidgets/QHBoxLayout>
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QListWidget>
@@ -98,6 +106,104 @@ namespace
 		QPixmap m_backdrop, m_icon;
 	};
 
+	/// Per-game tuning for a PS4 game: performance profile and community patches.
+	void ShowPS4GameSettings(QWidget* parent, const Game& g)
+	{
+		if (!PS4Tuning::PatchesDownloaded())
+		{
+			QString summary;
+			QApplication::setOverrideCursor(Qt::WaitCursor);
+			PS4Tuning::UpdatePatches(&summary);
+			QApplication::restoreOverrideCursor();
+		}
+		QDialog dlg(parent);
+		dlg.setWindowTitle(tr("%1 — Game Settings").arg(g.title));
+		dlg.resize(620, 640);
+		QVBoxLayout* root = new QVBoxLayout(&dlg);
+
+		QLabel* perf = new QLabel(tr("<b>Performance</b>"), &dlg);
+		root->addWidget(perf);
+		QButtonGroup* group = new QButtonGroup(&dlg);
+		const PS4Tuning::Profile current = PS4Tuning::GetProfile(g.title_id);
+		const struct
+		{
+			PS4Tuning::Profile p;
+			const char* text;
+		} profiles[] = {
+			{PS4Tuning::Profile::Speed, "Speed: fastest. Try this first on a weaker PC."},
+			{PS4Tuning::Profile::Balanced, "Balanced: the emulator's normal settings (recommended)."},
+			{PS4Tuning::Profile::Accurate, "Fix Glitches: use when effects are missing or the picture flickers. Slower."},
+		};
+		for (const auto& pr : profiles)
+		{
+			QRadioButton* rb = new QRadioButton(tr(pr.text), &dlg);
+			rb->setChecked(pr.p == current);
+			group->addButton(rb, static_cast<int>(pr.p));
+			root->addWidget(rb);
+		}
+
+		root->addSpacing(10);
+		const std::vector<PS4Tuning::Patch> patches = PS4Tuning::PatchesFor(g.title_id, g.app_version);
+		QLabel* ph = new QLabel(tr("<b>Game patches</b> — your game version: %1").arg(g.app_version.isEmpty() ? tr("unknown") : g.app_version), &dlg);
+		root->addWidget(ph);
+		QLabel* hint = new QLabel(patches.empty() ?
+									  tr("No community patches exist for this game yet.") :
+									  tr("Ticked by ArnaSX2: frame-rate, skip-intro and performance patches made for your game version. "
+										 "Patches for another version usually do nothing or can crash the game."),
+			&dlg);
+		hint->setWordWrap(true);
+		hint->setStyleSheet(QStringLiteral("color: palette(mid);"));
+		root->addWidget(hint);
+
+		QScrollArea* scroll = new QScrollArea(&dlg);
+		scroll->setWidgetResizable(true);
+		QWidget* list = new QWidget(scroll);
+		QVBoxLayout* ll = new QVBoxLayout(list);
+		std::vector<std::pair<QCheckBox*, QString>> boxes;
+		const QStringList on = PS4Tuning::EnabledPatches(g.title_id, g.app_version);
+		for (const PS4Tuning::Patch& p : patches)
+		{
+			QString label = p.name;
+			if (p.version_free)
+				label += tr("  (any version)");
+			else if (!p.app_version.isEmpty() && p.app_version != g.app_version)
+				label += tr("  (for v%1)").arg(p.app_version);
+			if (p.recommended)
+				label += tr("  ★");
+			QCheckBox* cb = new QCheckBox(label, list);
+			cb->setChecked(on.contains(p.key));
+			QString tip = p.note;
+			if (!p.author.isEmpty())
+				tip += (tip.isEmpty() ? QString() : QStringLiteral("\n")) + tr("By %1 · %2").arg(p.author, p.source);
+			cb->setToolTip(tip);
+			ll->addWidget(cb);
+			boxes.emplace_back(cb, p.key);
+		}
+		ll->addStretch(1);
+		scroll->setWidget(list);
+		root->addWidget(scroll, 1);
+
+		QDialogButtonBox* bb = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel | QDialogButtonBox::RestoreDefaults, &dlg);
+		root->addWidget(bb);
+		QObject::connect(bb, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+		QObject::connect(bb, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+		QObject::connect(bb->button(QDialogButtonBox::RestoreDefaults), &QPushButton::clicked, &dlg, [&]() {
+			group->button(static_cast<int>(PS4Tuning::Profile::Balanced))->setChecked(true);
+			for (size_t i = 0; i < boxes.size(); i++)
+				boxes[i].first->setChecked(patches[i].recommended);
+		});
+		if (dlg.exec() != QDialog::Accepted)
+			return;
+		PS4Tuning::SetProfile(g.title_id, static_cast<PS4Tuning::Profile>(group->checkedId()));
+		QStringList keys;
+		for (const auto& [cb, key] : boxes)
+		{
+			if (cb->isChecked())
+				keys << key;
+		}
+		PS4Tuning::SetEnabledPatches(g.title_id, keys);
+	}
+
 	class NextGenLibrary final : public QWidget
 	{
 	public:
@@ -154,7 +260,10 @@ namespace
 			m_play->setObjectName(QStringLiteral("ngPrimary"));
 			m_open = new QPushButton(tr("Open Folder"), m_spot);
 			m_open->setObjectName(QStringLiteral("ngSecondary"));
+			m_tune = new QPushButton(tr("Game Settings"), m_spot);
+			m_tune->setObjectName(QStringLiteral("ngSecondary"));
 			buttons->addWidget(m_play);
+			buttons->addWidget(m_tune);
 			buttons->addWidget(m_open);
 			buttons->addStretch(1);
 			spot->addSpacing(14);
@@ -184,6 +293,13 @@ namespace
 			connect(m_open, &QPushButton::clicked, this, [this]() {
 				if (const Game* g = selected())
 					QtUtils::OpenURL(this, QUrl::fromLocalFile(g->dir));
+			});
+			connect(m_tune, &QPushButton::clicked, this, [this]() {
+				if (const Game* g = selected(); g && g->platform == Platform::PS4)
+				{
+					ShowPS4GameSettings(this, *g);
+					showSelected();
+				}
 			});
 			connect(m_folder_menu, &QMenu::aboutToShow, this, [this]() { buildFolderMenu(); });
 
@@ -229,6 +345,7 @@ namespace
 			m_play->setVisible(g != nullptr);
 			m_open->setVisible(g != nullptr);
 			m_chip->setVisible(g != nullptr);
+			m_tune->setVisible(g && g->platform == Platform::PS4);
 			if (!g)
 			{
 				m_title->setText(Folders().isEmpty() ? tr("Add your PS4 and PS5 games") : tr("No PS4 or PS5 games found"));
@@ -241,7 +358,17 @@ namespace
 			m_chip->setStyleSheet(QStringLiteral("background: %1; border-radius: 8px; padding: 4px 10px; font-weight: 700;")
 									  .arg(ps5 ? QStringLiteral("#E07A1F") : QStringLiteral("#4F8BFF")));
 			m_title->setText(g->title);
-			m_meta->setText(QStringLiteral("%1   ·   %2").arg(g->title_id, ps5 ? tr("Runs in KytyPS5 (early: many games do not work yet)") : tr("Runs in shadPS4")));
+			QString meta = QStringLiteral("%1   ·   %2").arg(g->title_id, ps5 ? tr("Runs in KytyPS5 (early: many games do not work yet)") : tr("Runs in shadPS4"));
+			if (!ps5)
+			{
+				const QStringList on = PS4Tuning::EnabledPatches(g->title_id, g->app_version);
+				meta += QStringLiteral("   ·   %1").arg(PS4Tuning::ProfileName(PS4Tuning::GetProfile(g->title_id)));
+				if (!on.isEmpty())
+					meta += tr("   ·   %n patch(es) on", nullptr, static_cast<int>(on.size()));
+				if (!PS4Tuning::HasSystemFiles())
+					meta += tr("\n⚠ PS4 system files not imported yet: many games need them (Game Folders > Import PS4 System Files).");
+			}
+			m_meta->setText(meta);
 		}
 
 		void buildFolderMenu()
@@ -274,7 +401,28 @@ namespace
 				}
 			}
 			m_folder_menu->addSeparator();
-			m_folder_menu->addAction(tr("Open PS4 Emulator Folder (system files)"), this, [this]() {
+			m_folder_menu->addAction(tr("Import PS4 System Files..."), this, [this]() {
+				const QString dir = QFileDialog::getExistingDirectory(this, tr("Folder with the system files dumped from your PS4"));
+				if (dir.isEmpty())
+					return;
+				QString summary;
+				PS4Tuning::ImportSystemFiles(dir, &summary);
+				QMessageBox::information(this, windowTitle(), summary);
+				showSelected();
+			});
+			m_folder_menu->addAction(tr("Update PS4 Game Patches"), this, [this]() {
+				QString summary;
+				QApplication::setOverrideCursor(Qt::WaitCursor);
+				PS4Tuning::UpdatePatches(&summary);
+				QApplication::restoreOverrideCursor();
+				QMessageBox::information(this, windowTitle(), summary);
+				showSelected();
+			});
+			QAction* fs = m_folder_menu->addAction(tr("PS4 Games Start in Full Screen"));
+			fs->setCheckable(true);
+			fs->setChecked(PS4Tuning::FullScreen());
+			connect(fs, &QAction::toggled, this, [](bool on) { PS4Tuning::SetFullScreen(on); });
+			m_folder_menu->addAction(tr("Open PS4 Emulator Folder"), this, [this]() {
 				QtUtils::OpenURL(this, QUrl::fromLocalFile(QDir(QString::fromStdString(EmuFolders::AppRoot)).filePath(QStringLiteral("ps4"))));
 			});
 		}
@@ -303,6 +451,20 @@ namespace
 						tr("PS5 emulation is at an early stage: most games will not start or will be very slow, even on a "
 						   "strong PC. Try anyway?")) != QMessageBox::Yes)
 					return;
+			}
+			if (g->platform == Platform::PS4)
+			{
+				if (PS4Tuning::PatchesNeedUpdate())
+				{
+					// Quietly, at most every two weeks; a failure just keeps the last set.
+					QString ignored;
+					QApplication::setOverrideCursor(Qt::WaitCursor);
+					PS4Tuning::UpdatePatches(&ignored);
+					QApplication::restoreOverrideCursor();
+				}
+				QString error;
+				if (!PS4Tuning::PrepareLaunch(g->title_id, g->app_version, &error))
+					QMessageBox::warning(this, windowTitle(), tr("Starting without ArnaSX2's tuning: %1").arg(error));
 			}
 			if (VMManager::HasValidVM())
 				QMessageBox::information(this, windowTitle(), tr("A PS2 game is running too; close it for the best speed."));
@@ -341,6 +503,7 @@ namespace
 		QLabel* m_row_label = nullptr;
 		QPushButton* m_play = nullptr;
 		QPushButton* m_open = nullptr;
+		QPushButton* m_tune = nullptr;
 		QMenu* m_folder_menu = nullptr;
 		QListWidget* m_row = nullptr;
 		QTimer* m_poll = nullptr;

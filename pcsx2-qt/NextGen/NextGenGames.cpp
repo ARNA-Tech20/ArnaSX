@@ -14,21 +14,49 @@
 #include <QtCore/QJsonObject>
 #include <QtCore/QtEndian>
 
+#include <functional>
 #include <set>
 
 namespace NextGenGames
 {
+	static void ForEachSfoString(const QByteArray& data, const std::function<void(const QByteArray&, const QString&)>& fn);
+
 	std::optional<std::pair<QString, QString>> ParseParamSfo(const QByteArray& data)
+	{
+		if (data.size() < 20 || data.left(4) != QByteArray("\0PSF", 4))
+			return std::nullopt;
+		QString title, title_id;
+		ForEachSfoString(data, [&](const QByteArray& key, const QString& value) {
+			if (key == "TITLE")
+				title = value;
+			else if (key == "TITLE_ID")
+				title_id = value;
+		});
+		if (title.isEmpty() && title_id.isEmpty())
+			return std::nullopt;
+		return std::make_pair(title.isEmpty() ? title_id : title, title_id);
+	}
+
+	QString SfoString(const QByteArray& data, const char* key)
+	{
+		QString out;
+		ForEachSfoString(data, [&](const QByteArray& k, const QString& value) {
+			if (k == key)
+				out = value;
+		});
+		return out;
+	}
+
+	static void ForEachSfoString(const QByteArray& data, const std::function<void(const QByteArray&, const QString&)>& fn)
 	{
 		// Header: "\0PSF", version, key table offset, data table offset, entry count (little-endian u32s).
 		if (data.size() < 20 || data.left(4) != QByteArray("\0PSF", 4))
-			return std::nullopt;
+			return;
 		auto u32 = [&data](qsizetype off) { return qFromLittleEndian<quint32>(data.constData() + off); };
 		auto u16 = [&data](qsizetype off) { return qFromLittleEndian<quint16>(data.constData() + off); };
 		const quint32 key_table = u32(8), data_table = u32(12), count = u32(16);
 		if (count > 4096 || 20 + static_cast<qsizetype>(count) * 16 > data.size())
-			return std::nullopt;
-		QString title, title_id;
+			return;
 		for (quint32 i = 0; i < count; i++)
 		{
 			const qsizetype e = 20 + static_cast<qsizetype>(i) * 16;
@@ -45,14 +73,8 @@ namespace NextGenGames
 			const qsizetype nul = value.indexOf('\0');
 			if (nul >= 0)
 				value.truncate(nul);
-			if (key == "TITLE")
-				title = QString::fromUtf8(value);
-			else if (key == "TITLE_ID")
-				title_id = QString::fromUtf8(value);
+			fn(key, QString::fromUtf8(value));
 		}
-		if (title.isEmpty() && title_id.isEmpty())
-			return std::nullopt;
-		return std::make_pair(title.isEmpty() ? title_id : title, title_id);
 	}
 
 	std::optional<std::pair<QString, QString>> ParseParamJson(const QByteArray& data)
@@ -94,12 +116,26 @@ namespace NextGenGames
 		}
 		else if (d.exists(QStringLiteral("sce_sys/param.sfo")))
 		{
-			const auto p = ParseParamSfo(ReadAll(d.filePath(QStringLiteral("sce_sys/param.sfo"))));
+			const QByteArray sfo = ReadAll(d.filePath(QStringLiteral("sce_sys/param.sfo")));
+			const auto p = ParseParamSfo(sfo);
 			if (!p)
 				return std::nullopt;
 			g.platform = Platform::PS4;
 			g.title = p->first;
 			g.title_id = p->second;
+			g.app_version = SfoString(sfo, "APP_VER");
+			// shadPS4 runs an installed update from "<game>-UPDATE" (or "-patch") next to the game.
+			for (const char* suffix : {"-UPDATE", "-patch"})
+			{
+				const QString upd = d.absolutePath() + QLatin1String(suffix) + QStringLiteral("/sce_sys/param.sfo");
+				if (QFileInfo::exists(upd))
+				{
+					const QString v = SfoString(ReadAll(upd), "APP_VER");
+					if (!v.isEmpty())
+						g.app_version = v;
+					break;
+				}
+			}
 		}
 		else
 		{
@@ -129,6 +165,10 @@ namespace NextGenGames
 				QStringList next;
 				for (const QString& dir : level)
 				{
+					// "<game>-UPDATE", "-patch" and "-mods" folders belong to the game next to them.
+					if (dir.endsWith(QStringLiteral("-UPDATE"), Qt::CaseInsensitive) || dir.endsWith(QStringLiteral("-patch"), Qt::CaseInsensitive) ||
+						dir.endsWith(QStringLiteral("-mods"), Qt::CaseInsensitive))
+						continue;
 					if (auto g = ReadGameDir(dir))
 					{
 						if (seen.insert(QDir(dir).absolutePath().toLower()).second)

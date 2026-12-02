@@ -22,7 +22,11 @@ namespace NextGenGames
 		QString dir;      // the folder holding eboot.bin
 		QString icon;     // sce_sys/icon0.png, if there is one
 		QString backdrop; // sce_sys/pic1.png or pic0.png, if there is one
+		QString app_version; // PS4: APP_VER (from the -UPDATE folder when there is one), e.g. "01.09"
 	};
+
+	/// One UTF-8 string from a PS4 param.sfo (e.g. "APP_VER"), or empty.
+	QString SfoString(const QByteArray& data, const char* key);
 
 	/// Reads a PS4 param.sfo: TITLE and TITLE_ID. Nullopt when it is not one.
 	std::optional<std::pair<QString, QString>> ParseParamSfo(const QByteArray& data);

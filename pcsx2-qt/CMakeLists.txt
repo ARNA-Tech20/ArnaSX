@@ -66,6 +66,8 @@ target_sources(pcsx2-qt PRIVATE
 	NextGen/NextGenGames.h
 	NextGen/NextGenWindow.cpp
 	NextGen/NextGenWindow.h
+	NextGen/PS4Tuning.cpp
+	NextGen/PS4Tuning.h
 	PS1/PS1Window.cpp
 	PS1/PS1Window.h
 	GameList/GameHeroWidget.h

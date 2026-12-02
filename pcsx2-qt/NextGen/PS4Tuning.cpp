@@ -1,0 +1,518 @@
+// SPDX-FileCopyrightText: 2026 ArnaSX2 (Ricky Azwan / ARNA-Tech20)
+// SPDX-License-Identifier: GPL-3.0+
+
+#include "PS4Tuning.h"
+#include "NextGenGames.h"
+
+#include "pcsx2/ArnaZip.h"
+#include "pcsx2/Host.h"
+
+#include "common/HTTPDownloader.h"
+
+#include <QtCore/QDateTime>
+#include <QtCore/QDir>
+#include <QtCore/QDirIterator>
+#include <QtCore/QFile>
+#include <QtCore/QFileInfo>
+#include <QtCore/QJsonArray>
+#include <QtCore/QJsonDocument>
+#include <QtCore/QJsonObject>
+#include <QtCore/QRegularExpression>
+#include <QtCore/QSaveFile>
+#include <QtCore/QXmlStreamReader>
+#include <QtWidgets/QApplication>
+
+#include <algorithm>
+#include <map>
+#include <mutex>
+#include <optional>
+
+namespace PS4Tuning
+{
+	namespace
+	{
+		constexpr const char* SECTION = "ArnaSX2";
+		const QString NO_PATCHES = QStringLiteral("__none__");
+
+		QString PS4Root()
+		{
+			const QString exe = NextGenGames::EmulatorPath(NextGenGames::Platform::PS4);
+			return exe.isEmpty() ? QString() : QFileInfo(exe).absolutePath();
+		}
+
+		QJsonObject ReadJson(const QString& path)
+		{
+			QFile f(path);
+			if (!f.open(QIODevice::ReadOnly))
+				return {};
+			return QJsonDocument::fromJson(f.readAll()).object();
+		}
+
+		bool WriteFile(const QString& path, const QByteArray& data)
+		{
+			QDir().mkpath(QFileInfo(path).absolutePath());
+			QSaveFile f(path);
+			if (!f.open(QIODevice::WriteOnly))
+				return false;
+			f.write(data);
+			return f.commit();
+		}
+
+		/// Sets @p values inside @p section of the JSON file, keeping every other key (shadPS4 does the same).
+		bool MergeJson(const QString& path, const std::map<QString, QJsonObject>& sections)
+		{
+			QJsonObject root = ReadJson(path);
+			for (const auto& [name, values] : sections)
+			{
+				QJsonObject s = root.value(name).toObject();
+				for (auto it = values.begin(); it != values.end(); ++it)
+					s.insert(it.key(), it.value());
+				root.insert(name, s);
+			}
+			return WriteFile(path, QJsonDocument(root).toJson(QJsonDocument::Indented));
+		}
+
+		// ---- patch collections -------------------------------------------------------------------
+
+		struct PatchFile
+		{
+			QString path;     // absolute path of the bundled xml
+			QString source;   // "<collection>/<file>"
+			QStringList ids;  // TitleID list
+			struct Entry
+			{
+				QString name, note, author, app_version, app_elf;
+				bool version_free = false;
+			};
+			std::vector<Entry> entries;
+		};
+
+		bool ParsePatchFile(const QString& path, PatchFile* out)
+		{
+			QFile f(path);
+			if (!f.open(QIODevice::ReadOnly))
+				return false;
+			QXmlStreamReader xml(&f);
+			PatchFile::Entry* current = nullptr;
+			while (!xml.atEnd())
+			{
+				// readNext(), not readNextStartElement(): the latter reports "premature end" after the root closes.
+				if (xml.readNext() != QXmlStreamReader::StartElement)
+					continue;
+				const QStringView n = xml.name();
+				if (n == QLatin1String("ID"))
+				{
+					out->ids << xml.readElementText().trimmed().toUpper();
+				}
+				else if (n == QLatin1String("Metadata"))
+				{
+					const QXmlStreamAttributes a = xml.attributes();
+					out->entries.push_back({a.value(QLatin1String("Name")).toString(), a.value(QLatin1String("Note")).toString(),
+						a.value(QLatin1String("Author")).toString(), a.value(QLatin1String("AppVer")).toString(),
+						a.value(QLatin1String("AppElf")).toString(), false});
+					current = &out->entries.back();
+				}
+				else if (n == QLatin1String("Line") && current)
+				{
+					const QStringView type = xml.attributes().value(QLatin1String("Type"));
+					if (type == QLatin1String("mask") || type == QLatin1String("mask_jump32"))
+						current->version_free = true;
+				}
+			}
+			return !xml.hasError() && !out->ids.isEmpty() && !out->entries.empty();
+		}
+
+		QString PatchSourcesDir()
+		{
+			const QString root = PS4Root();
+			return root.isEmpty() ? QString() : QDir(root).filePath(QStringLiteral("patch-sources"));
+		}
+
+		struct Collection
+		{
+			const char* name;   // folder under patch-sources
+			const char* url;    // GitHub zip of the default branch
+			const char* folder; // where the xml files are inside the zip
+		};
+		constexpr Collection COLLECTIONS[] = {
+			{"ps4_cheats", "https://codeload.github.com/shadps4-emu/ps4_cheats/zip/refs/heads/main", "/PATCHES/"},
+			{"GoldHEN", "https://codeload.github.com/GoldHEN/GoldHEN_Patch_Repository/zip/refs/heads/main", "/patches/xml/"},
+		};
+
+		std::mutex s_index_lock;
+		std::vector<PatchFile> s_index;
+		bool s_index_built = false;
+
+		/// All bundled patch files (ps4/patch-sources/<collection>/**.xml), parsed once per run.
+		const std::vector<PatchFile>& Index()
+		{
+			std::lock_guard lock(s_index_lock);
+			if (s_index_built)
+				return s_index;
+			s_index_built = true;
+			const QString root = PatchSourcesDir();
+			if (root.isEmpty() || !QDir(root).exists())
+				return s_index;
+			QDirIterator it(root, {QStringLiteral("*.xml")}, QDir::Files, QDirIterator::Subdirectories);
+			while (it.hasNext())
+			{
+				PatchFile pf;
+				pf.path = it.next();
+				pf.source = QDir(root).relativeFilePath(pf.path);
+				if (ParsePatchFile(pf.path, &pf))
+					s_index.push_back(std::move(pf));
+			}
+			// shadPS4's own collection first: its patches are made and checked with shadPS4.
+			std::stable_sort(s_index.begin(), s_index.end(), [](const PatchFile& a, const PatchFile& b) {
+				const auto rank = [](const PatchFile& f) { return f.source.startsWith(QLatin1String("ps4_cheats")) ? 0 : 1; };
+				return rank(a) != rank(b) ? rank(a) < rank(b) : a.source < b.source;
+			});
+			return s_index;
+		}
+
+		QString Key(const PatchFile& f, const PatchFile::Entry& e) { return f.source + QLatin1Char('|') + e.name + QLatin1Char('|') + e.app_version; }
+
+		/// Which kind of recommended patch a name is: 1 frame rate, 2 intro skip, 3 performance, 0 none.
+		/// Only one patch per kind is recommended: two 60 FPS patches from different authors fight each other.
+		int RecommendedKind(const QString& name)
+		{
+			static const QRegularExpression fps(QStringLiteral(R"(\b60\s*fps|fps\s*unlock|unlock(ed)?\s*(fps|frame))"), QRegularExpression::CaseInsensitiveOption);
+			static const QRegularExpression intro(QStringLiteral(R"(skip\s*(the\s*)?intro)"), QRegularExpression::CaseInsensitiveOption);
+			static const QRegularExpression perf(QStringLiteral(R"(performance)"), QRegularExpression::CaseInsensitiveOption);
+			if (fps.match(name).hasMatch())
+				return 1;
+			if (intro.match(name).hasMatch())
+				return 2;
+			if (perf.match(name).hasMatch())
+				return 3;
+			return 0;
+		}
+
+		/// The xml text of @p f with isEnabled="true|false" set on each <Metadata> entry.
+		std::optional<QByteArray> WithEnabled(const PatchFile& f, const std::vector<bool>& enabled)
+		{
+			QFile in(f.path);
+			if (!in.open(QIODevice::ReadOnly))
+				return std::nullopt;
+			QString text = QString::fromUtf8(in.readAll());
+			// Comments could hold "<Metadata" too; drop them so the textual edit lines up with the parsed entries.
+			static const QRegularExpression comment(QStringLiteral("<!--.*?-->"), QRegularExpression::DotMatchesEverythingOption);
+			text.remove(comment);
+			static const QRegularExpression tag(QStringLiteral(R"(<Metadata\b[^>]*>)"));
+			static const QRegularExpression old_attr(QStringLiteral(R"(\s+isEnabled\s*=\s*"[^"]*")"));
+			QString out;
+			qsizetype pos = 0;
+			size_t index = 0;
+			auto it = tag.globalMatch(text);
+			while (it.hasNext())
+			{
+				const QRegularExpressionMatch m = it.next();
+				if (index >= enabled.size())
+					return std::nullopt; // the file doesn't look like what was parsed; leave it out
+				QString t = m.captured(0);
+				t.remove(old_attr);
+				t.insert(QStringLiteral("<Metadata").size(), enabled[index] ? QStringLiteral(" isEnabled=\"true\"") : QStringLiteral(" isEnabled=\"false\""));
+				out += text.mid(pos, m.capturedStart() - pos) + t;
+				pos = m.capturedEnd();
+				index++;
+			}
+			if (index != enabled.size())
+				return std::nullopt;
+			out += text.mid(pos);
+			return out.toUtf8();
+		}
+	} // namespace
+
+	QString UserDir()
+	{
+		const QString root = PS4Root();
+		if (root.isEmpty())
+			return {};
+		const QString dir = QDir(root).filePath(QStringLiteral("user"));
+		QDir().mkpath(dir);
+		return dir;
+	}
+
+	Profile GetProfile(const QString& title_id)
+	{
+		const std::string v = Host::GetBaseStringSettingValue(SECTION, ("PS4Profile_" + title_id.toStdString()).c_str(), "Balanced");
+		return v == "Speed" ? Profile::Speed : v == "Accurate" ? Profile::Accurate : Profile::Balanced;
+	}
+
+	void SetProfile(const QString& title_id, Profile profile)
+	{
+		const char* v = profile == Profile::Speed ? "Speed" : profile == Profile::Accurate ? "Accurate" : "Balanced";
+		Host::SetBaseStringSettingValue(SECTION, ("PS4Profile_" + title_id.toStdString()).c_str(), v);
+		Host::CommitBaseSettingChanges();
+	}
+
+	QString ProfileName(Profile profile)
+	{
+		switch (profile)
+		{
+			case Profile::Speed: return QStringLiteral("Speed");
+			case Profile::Accurate: return QStringLiteral("Fix Glitches");
+			default: return QStringLiteral("Balanced");
+		}
+	}
+
+	bool FullScreen() { return Host::GetBaseBoolSettingValue(SECTION, "PS4FullScreen", true); }
+
+	void SetFullScreen(bool on)
+	{
+		Host::SetBaseBoolSettingValue(SECTION, "PS4FullScreen", on);
+		Host::CommitBaseSettingChanges();
+	}
+
+	std::vector<Patch> PatchesFor(const QString& title_id, const QString& app_version)
+	{
+		std::vector<Patch> out;
+		const QString id = title_id.toUpper();
+		bool kind_taken[4] = {};
+		for (const PatchFile& f : Index())
+		{
+			if (!f.ids.contains(id))
+				continue;
+			for (const PatchFile::Entry& e : f.entries)
+			{
+				if (!e.app_elf.isEmpty() && e.app_elf != QLatin1String("eboot.bin"))
+					continue; // shadPS4 only patches eboot.bin from ArnaSX2's launch
+				const bool fits = e.version_free || e.app_version.isEmpty() || e.app_version == app_version;
+				const int kind = fits ? RecommendedKind(e.name) : 0;
+				const bool recommended = kind != 0 && !kind_taken[kind];
+				if (recommended)
+					kind_taken[kind] = true;
+				out.push_back({Key(f, e), f.source, e.name, e.note, e.author, e.app_version, e.version_free, recommended});
+			}
+		}
+		// Recommended first, then the ones for this game version, then the rest.
+		std::stable_sort(out.begin(), out.end(), [&app_version](const Patch& a, const Patch& b) {
+			const auto rank = [&app_version](const Patch& p) { return p.recommended ? 0 : (p.version_free || p.app_version == app_version) ? 1 : 2; };
+			return rank(a) < rank(b);
+		});
+		return out;
+	}
+
+	QStringList EnabledPatches(const QString& title_id, const QString& app_version)
+	{
+		const std::vector<std::string> saved = Host::GetBaseStringListSetting(SECTION, ("PS4Patches_" + title_id.toStdString()).c_str());
+		if (!saved.empty())
+		{
+			QStringList keys;
+			for (const std::string& k : saved)
+			{
+				if (QString::fromStdString(k) != NO_PATCHES)
+					keys << QString::fromStdString(k);
+			}
+			return keys;
+		}
+		QStringList keys;
+		for (const Patch& p : PatchesFor(title_id, app_version))
+		{
+			if (p.recommended)
+				keys << p.key;
+		}
+		return keys;
+	}
+
+	void SetEnabledPatches(const QString& title_id, const QStringList& keys)
+	{
+		std::vector<std::string> v;
+		for (const QString& k : keys)
+			v.push_back(k.toStdString());
+		if (v.empty())
+			v.push_back(NO_PATCHES.toStdString()); // "none" is a choice too, unlike "never chose"
+		Host::SetBaseStringListSettingValue(SECTION, ("PS4Patches_" + title_id.toStdString()).c_str(), v);
+		Host::CommitBaseSettingChanges();
+	}
+
+	bool PatchesDownloaded()
+	{
+		const QString dir = PatchSourcesDir();
+		return !dir.isEmpty() && QFileInfo::exists(QDir(dir).filePath(QStringLiteral("updated.txt")));
+	}
+
+	bool PatchesNeedUpdate()
+	{
+		const QFileInfo stamp(QDir(PatchSourcesDir()).filePath(QStringLiteral("updated.txt")));
+		return !stamp.exists() || stamp.lastModified().daysTo(QDateTime::currentDateTime()) >= 14;
+	}
+
+	bool UpdatePatches(QString* summary)
+	{
+		const QString dir = PatchSourcesDir();
+		if (dir.isEmpty())
+		{
+			*summary = QStringLiteral("The PS4 emulator is missing.");
+			return false;
+		}
+		std::unique_ptr<HTTPDownloader> http = HTTPDownloader::Create(Host::GetHTTPUserAgent());
+		if (!http)
+		{
+			*summary = QStringLiteral("Could not start a download.");
+			return false;
+		}
+		http->SetTimeout(60.0f);
+		QStringList done, failed;
+		for (const Collection& c : COLLECTIONS)
+		{
+			http->CreateRequest(c.url, [&done, &failed, &dir, c](s32 status, const std::string&, std::vector<u8> data) {
+				const QString target = QDir(dir).filePath(QString::fromLatin1(c.name));
+				if (status != HTTPDownloader::HTTP_STATUS_OK)
+				{
+					failed << QString::fromLatin1(c.name);
+					return;
+				}
+				// Unpack into a fresh folder and only then replace the old one, so a bad download keeps the last good set.
+				const QString fresh = target + QStringLiteral(".new");
+				QDir(fresh).removeRecursively();
+				const int n = ArnaZip::ExtractMatching(data, c.folder, ".xml", fresh.toStdString());
+				if (n <= 0)
+				{
+					QDir(fresh).removeRecursively();
+					failed << QString::fromLatin1(c.name);
+					return;
+				}
+				QDir(target).removeRecursively();
+				QDir().rename(fresh, target);
+				done << QStringLiteral("%1 (%2 games)").arg(QString::fromLatin1(c.name)).arg(n);
+			});
+		}
+		while (http->HasAnyRequests())
+		{
+			QApplication::processEvents(QEventLoop::AllEvents, 10);
+			http->PollRequests();
+		}
+		if (!done.isEmpty())
+		{
+			QFile stamp(QDir(dir).filePath(QStringLiteral("updated.txt")));
+			if (stamp.open(QIODevice::WriteOnly | QIODevice::Truncate))
+				stamp.write(QDateTime::currentDateTimeUtc().toString(Qt::ISODate).toUtf8());
+			std::lock_guard lock(s_index_lock);
+			s_index.clear();
+			s_index_built = false;
+		}
+		*summary = done.isEmpty() ? QStringLiteral("Could not download game patches. Check your internet connection.") :
+									QStringLiteral("Game patches updated: %1.%2")
+										.arg(done.join(QStringLiteral(", ")))
+										.arg(failed.isEmpty() ? QString() : QStringLiteral(" Failed: %1.").arg(failed.join(QStringLiteral(", "))));
+		return !done.isEmpty();
+	}
+
+	bool HasSystemFiles()
+	{
+		const QString dir = UserDir();
+		if (dir.isEmpty())
+			return false;
+		return !QDir(QDir(dir).filePath(QStringLiteral("sys_modules"))).entryList({QStringLiteral("*.sprx")}, QDir::Files).isEmpty();
+	}
+
+	int ImportSystemFiles(const QString& from, QString* summary)
+	{
+		const QString user = UserDir();
+		if (user.isEmpty())
+		{
+			*summary = QStringLiteral("The PS4 emulator is missing, so there is nowhere to put the files.");
+			return 0;
+		}
+		const QDir modules(QDir(user).filePath(QStringLiteral("sys_modules")));
+		const QDir fonts(QDir(user).filePath(QStringLiteral("fonts")));
+		QDir().mkpath(modules.absolutePath());
+		QDir().mkpath(fonts.absolutePath());
+		int sprx = 0, font = 0, failed = 0;
+		QDirIterator it(from, QDir::Files, QDirIterator::Subdirectories);
+		while (it.hasNext())
+		{
+			const QFileInfo fi(it.next());
+			const QString ext = fi.suffix().toLower();
+			const bool is_module = ext == QLatin1String("sprx");
+			const bool is_font = (ext == QLatin1String("otf") || ext == QLatin1String("ttf") || ext == QLatin1String("ttc")) &&
+								 fi.absolutePath().contains(QStringLiteral("font"), Qt::CaseInsensitive);
+			if (!is_module && !is_font)
+				continue;
+			const QString dest = (is_module ? modules : fonts).filePath(fi.fileName());
+			QFile::remove(dest);
+			if (QFile::copy(fi.absoluteFilePath(), dest))
+				(is_module ? sprx : font)++;
+			else
+				failed++;
+		}
+		if (sprx == 0 && font == 0)
+			*summary = QStringLiteral("No PS4 system files (.sprx) were found in that folder. Pick the folder you dumped from your PS4's "
+									  "system (it holds files like libSceNgs2.sprx).");
+		else
+			*summary = QStringLiteral("Copied %1 system modules and %2 fonts.%3")
+						   .arg(sprx)
+						   .arg(font)
+						   .arg(failed ? QStringLiteral(" %1 files could not be copied.").arg(failed) : QString());
+		return sprx + font;
+	}
+
+	bool PrepareLaunch(const QString& title_id, const QString& app_version, QString* error)
+	{
+		const QString user = UserDir();
+		if (user.isEmpty())
+		{
+			*error = QStringLiteral("The PS4 emulator is missing.");
+			return false;
+		}
+
+		// 1. ArnaSX2's defaults. Full screen is borderless ("Windowed" mode + full_screen), and the shader
+		//    cache is kept on disk so stutter from shader building only happens the first time.
+		std::map<QString, QJsonObject> global;
+		global[QStringLiteral("General")] = QJsonObject{{QStringLiteral("show_splash"), false}};
+		global[QStringLiteral("GPU")] = QJsonObject{{QStringLiteral("full_screen"), FullScreen()},
+			{QStringLiteral("full_screen_mode"), QStringLiteral("Windowed")}, {QStringLiteral("present_mode"), QStringLiteral("Mailbox")}};
+		global[QStringLiteral("Vulkan")] = QJsonObject{{QStringLiteral("pipeline_cache_enabled"), true}, {QStringLiteral("pipeline_cache_archived"), true}};
+		if (!MergeJson(QDir(user).filePath(QStringLiteral("config.json")), global))
+		{
+			*error = QStringLiteral("Could not write %1.").arg(QDir(user).filePath(QStringLiteral("config.json")));
+			return false;
+		}
+
+		// 2. The game's profile, as a shadPS4 per-game override file. Needs proper testing per game:
+		//    readbacks fix missing effects in some titles but cost speed in all of them.
+		const Profile profile = GetProfile(title_id);
+		QJsonObject gpu{
+			{QStringLiteral("readbacks_mode"), profile == Profile::Accurate ? 1 : 0}, // 0 Disabled, 1 Relaxed
+			{QStringLiteral("readback_linear_images_enabled"), profile == Profile::Accurate},
+			{QStringLiteral("fast_shader_math"), profile == Profile::Speed},
+		};
+		MergeJson(QDir(user).filePath(QStringLiteral("custom_configs/%1.json").arg(title_id)), {{QStringLiteral("GPU"), gpu}});
+
+		// 3. Patches: shadPS4 looks in every folder under user/patches for a files.json and applies the first
+		//    file in it that lists the game. ArnaSX2 writes one folder per patch file it uses ("ArnaSX2-1",
+		//    "ArnaSX2-2", ...) so patches from several files all apply, each entry switched on or off.
+		const QDir patch_root(QDir(user).filePath(QStringLiteral("patches")));
+		QDir().mkpath(patch_root.absolutePath());
+		for (const QString& old : patch_root.entryList({QStringLiteral("ArnaSX2*")}, QDir::Dirs | QDir::NoDotAndDotDot))
+			QDir(patch_root.filePath(old)).removeRecursively();
+		const QStringList on = EnabledPatches(title_id, app_version);
+		const QString id = title_id.toUpper();
+		int folder = 0;
+		for (const PatchFile& f : Index())
+		{
+			if (!f.ids.contains(id))
+				continue;
+			std::vector<bool> enabled;
+			bool any = false;
+			for (const PatchFile::Entry& e : f.entries)
+			{
+				enabled.push_back(on.contains(Key(f, e)));
+				any = any || enabled.back();
+			}
+			if (!any)
+				continue;
+			const auto data = WithEnabled(f, enabled);
+			if (!data)
+				continue;
+			const QDir dir(patch_root.filePath(QStringLiteral("ArnaSX2-%1").arg(++folder)));
+			const QString name = QFileInfo(f.path).fileName();
+			QJsonObject files;
+			files.insert(name, QJsonArray::fromStringList(f.ids));
+			if (!WriteFile(dir.filePath(name), *data) || !WriteFile(dir.filePath(QStringLiteral("files.json")), QJsonDocument(files).toJson()))
+				QDir(dir).removeRecursively();
+		}
+		return true;
+	}
+} // namespace PS4Tuning

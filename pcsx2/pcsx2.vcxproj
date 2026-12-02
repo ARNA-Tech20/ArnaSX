@@ -381,6 +381,7 @@
     <ClCompile Include="SIO\Memcard\MemoryCardFolder.cpp" />
     <ClCompile Include="SIO\Memcard\ArnaSaveImport.cpp" />
     <ClCompile Include="ArnaSaveSync.cpp" />
+    <ClCompile Include="ArnaZip.cpp" />
     <ClCompile Include="ArnaPS1\PS1Host.cpp" />
     <ClCompile Include="SIO\Memcard\MemoryCardProtocol.cpp" />
     <ClCompile Include="SIO\Multitap\MultitapProtocol.cpp" />
@@ -833,6 +834,7 @@
     <ClInclude Include="SIO\Memcard\MemoryCardFolder.h" />
     <ClInclude Include="SIO\Memcard\ArnaSaveImport.h" />
     <ClInclude Include="ArnaSaveSync.h" />
+    <ClInclude Include="ArnaZip.h" />
     <ClInclude Include="ArnaPS1\PS1Host.h" />
     <ClInclude Include="ArnaPS1\libretro.h" />
     <ClInclude Include="SIO\Memcard\MemoryCardProtocol.h" />

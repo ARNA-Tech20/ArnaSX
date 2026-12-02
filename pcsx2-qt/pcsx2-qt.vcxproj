@@ -182,6 +182,7 @@
     <ClCompile Include="Tools\ProblemReport.cpp" />
     <ClCompile Include="NextGen\NextGenGames.cpp" />
     <ClCompile Include="NextGen\NextGenWindow.cpp" />
+    <ClCompile Include="NextGen\PS4Tuning.cpp" />
     <ClCompile Include="PS1\PS1Window.cpp" />
     <ClCompile Include="AboutDialog.cpp" />
     <ClCompile Include="AutoUpdaterDialog.cpp" />

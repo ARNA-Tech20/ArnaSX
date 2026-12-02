@@ -27,7 +27,10 @@ jobs:
     env:
       # A personal access token (secret RELEASE_TOKEN) lets the pull request start the build check and can
       # push changes to workflow files (it needs Contents, Pull requests, Issues and Workflows: read & write).
+      # When it lacks a permission, the steps below retry with GitHub's built-in token, and in the end
+      # leave a link in the run summary instead of failing.
       GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
+      BUILTIN_TOKEN: ${{ github.token }}
     steps:
       - name: Checkout ArnaSX2
         uses: actions/checkout@v7
@@ -76,13 +79,19 @@ jobs:
             cat /tmp/changes.txt
             echo '```'
           } > /tmp/body.md
-          existing=$(gh pr list --head upstream-sync --state open --json number --jq '.[0].number')
-          if [ -n "$existing" ]; then
-            gh pr edit "$existing" --body-file /tmp/body.md
-            echo "Updated pull request #$existing"
-          else
-            gh pr create --base master --head upstream-sync --title "Monthly PCSX2 update ($(date -u +%Y-%m))" --body-file /tmp/body.md
-          fi
+          title="Monthly PCSX2 update ($(date -u +%Y-%m))"
+          open_pr() {
+            existing=$(gh pr list --head upstream-sync --state open --json number --jq '.[0].number') || return 1
+            if [ -n "$existing" ]; then
+              gh pr edit "$existing" --body-file /tmp/body.md && echo "Updated pull request #$existing"
+            else
+              gh pr create --base master --head upstream-sync --title "$title" --body-file /tmp/body.md
+            fi
+          }
+          if open_pr || GH_TOKEN="$BUILTIN_TOKEN" open_pr; then exit 0; fi
+          link="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/compare/master...upstream-sync?expand=1"
+          echo "::warning::The update is on branch upstream-sync, but no token here may open pull requests. Open it yourself: $link (or give RELEASE_TOKEN the Pull requests: Read and write permission)."
+          { echo "## PCSX2 update ready"; echo; echo "Open the pull request: $link"; echo; cat /tmp/body.md; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Report conflicts
         if: steps.merge.outputs.result == 'conflict'
@@ -95,9 +104,14 @@ jobs:
             echo
             echo "Nothing was changed. Ask Claude to merge PCSX2 master and resolve these. Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
           } > /tmp/body.md
-          existing=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number')
-          if [ -n "$existing" ]; then
-            gh issue comment "$existing" --body-file /tmp/body.md
-          else
-            gh issue create --title "$title" --body-file /tmp/body.md
-          fi
+          report() {
+            existing=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number') || return 1
+            if [ -n "$existing" ]; then
+              gh issue comment "$existing" --body-file /tmp/body.md
+            else
+              gh issue create --title "$title" --body-file /tmp/body.md
+            fi
+          }
+          if report || GH_TOKEN="$BUILTIN_TOKEN" report; then exit 0; fi
+          echo "::warning::$title (no token here may open issues; details in the run summary)."
+          cat /tmp/body.md >> "$GITHUB_STEP_SUMMARY"

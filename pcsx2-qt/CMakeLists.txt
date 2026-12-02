@@ -60,6 +60,8 @@ target_sources(pcsx2-qt PRIVATE
 	Tools/SaveSyncDialog.h
 	Tools/LibraryCleanupDialog.cpp
 	Tools/LibraryCleanupDialog.h
+	Tools/ProblemReport.cpp
+	Tools/ProblemReport.h
 	PS1/PS1Window.cpp
 	PS1/PS1Window.h
 	GameList/GameHeroWidget.h

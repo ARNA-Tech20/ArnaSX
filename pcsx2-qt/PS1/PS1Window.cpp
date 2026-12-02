@@ -5,6 +5,7 @@
 
 #include "QtHost.h"
 #include "QtUtils.h"
+#include "Tools/ProblemReport.h"
 
 #include "pcsx2/ArnaSaveSync.h"
 #include "pcsx2/Config.h"
@@ -546,6 +547,11 @@ void PS1Window::contextMenuEvent(QContextMenuEvent* event)
 	menu.addAction(isFullScreen() ? tr("Leave Fullscreen\tF11") : tr("Fullscreen\tF11"), this,
 		[this]() { isFullScreen() ? showNormal() : showFullScreen(); });
 	menu.addAction(tr("Reset\tCtrl+R"), this, [this]() { m_host.Reset(); osd(tr("Reset")); });
+	menu.addAction(tr("Report a Problem..."), this, [this]() {
+		m_host.SetPaused(true);
+		ProblemReport::Show(this, m_title, QString::fromStdString(m_serial));
+		m_host.SetPaused(false);
+	});
 	menu.addSeparator();
 	menu.addAction(tr("Save && Quit\tEsc"), this, &QWidget::close);
 	menu.exec(event->globalPos());

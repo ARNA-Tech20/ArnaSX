@@ -116,6 +116,9 @@
     <ClCompile Include="Tools\LibraryCleanupDialog.cpp">
       <Filter>GameList</Filter>
     </ClCompile>
+    <ClCompile Include="Tools\ProblemReport.cpp">
+      <Filter>GameList</Filter>
+    </ClCompile>
     <ClCompile Include="PS1\PS1Window.cpp">
       <Filter>GameList</Filter>
     </ClCompile>

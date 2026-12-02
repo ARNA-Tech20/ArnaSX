@@ -123,6 +123,7 @@
     <addaction name="actionDocumentation"/>
     <addaction name="actionDiscordServer"/>
     <addaction name="separator"/>
+    <addaction name="actionReportProblem"/>
     <addaction name="actionCheckForUpdates"/>
     <addaction name="separator"/>
     <addaction name="actionAboutQt"/>
@@ -561,6 +562,14 @@
    </property>
    <property name="text">
     <string>&amp;Discord Server...</string>
+   </property>
+  </action>
+  <action name="actionReportProblem">
+   <property name="icon">
+    <iconset theme="bug-line"/>
+   </property>
+   <property name="text">
+    <string>&amp;Report a Problem...</string>
    </property>
   </action>
   <action name="actionCheckForUpdates">

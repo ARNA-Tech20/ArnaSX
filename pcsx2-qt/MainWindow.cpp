@@ -16,6 +16,7 @@
 #include "Tools/ArnaUpdater.h"
 #include "Tools/SaveSyncDialog.h"
 #include "Tools/LibraryCleanupDialog.h"
+#include "Tools/ProblemReport.h"
 #include "PS1/PS1Window.h"
 #include "QtHost.h"
 #include "QtUtils.h"
@@ -646,6 +647,7 @@ void MainWindow::connectSignals()
 	SettingWidgetBinder::BindWidgetToBoolSetting(nullptr, m_ui.actionInputRecControllerLogs, "Logging", "EnableControllerLogs", false);
 	connect(m_ui.actionInputRecOpenViewer, &QAction::triggered, this, &MainWindow::onInputRecOpenViewer);
 	// ArnaSX2: import saves downloaded from the internet into a memory card.
+	connect(m_ui.actionReportProblem, &QAction::triggered, this, [this]() { ProblemReport::Show(this); });
 	connect(m_ui.actionLibraryCleanup, &QAction::triggered, this, [this]() {
 		LibraryCleanupDialog::Show(this, []() { g_main_window->refreshGameList(false, false); });
 	});

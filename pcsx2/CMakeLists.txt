@@ -126,6 +126,7 @@ set(pcsx2Sources
 	SIO/Memcard/MemoryCardFolder.cpp
 	SIO/Memcard/ArnaSaveImport.cpp
 	ArnaSaveSync.cpp
+	ArnaPS1/PS1Host.cpp
 	SIO/Memcard/MemoryCardProtocol.cpp
 	SourceLog.cpp
 	SPR.cpp
@@ -204,6 +205,8 @@ set(pcsx2Headers
 	SIO/Memcard/MemoryCardFolder.h
 	SIO/Memcard/ArnaSaveImport.h
 	ArnaSaveSync.h
+	ArnaPS1/PS1Host.h
+	ArnaPS1/libretro.h
 	SIO/Memcard/MemoryCardProtocol.h
 	SPR.h
 	SupportURLs.h

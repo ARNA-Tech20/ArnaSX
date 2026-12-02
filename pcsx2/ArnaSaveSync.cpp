@@ -46,7 +46,8 @@ namespace
 			if (!e.is_regular_file(ec))
 				continue;
 			const std::string name = Name(e.path());
-			if (name.size() > 4 && StringUtil::EndsWithNoCase(name, ".ps2"))
+			// .ps2 = PS2 cards, .mcd = the shared PS1 card (pcsx-card1.mcd)
+			if (name.size() > 4 && (StringUtil::EndsWithNoCase(name, ".ps2") || StringUtil::EndsWithNoCase(name, ".mcd")))
 				cards.emplace(StringUtil::toLower(name), e.path());
 		}
 		return cards;

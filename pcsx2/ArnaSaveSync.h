@@ -5,7 +5,7 @@
 
 #include <string>
 
-/// ArnaSX2: keeps memory cards (.ps2 file cards) in step with the Android build through a sync folder,
+/// ArnaSX2: keeps memory cards (.ps2 file cards and the shared PS1 card, pcsx-card1.mcd) in step with the Android build through a sync folder,
 /// normally "ArnaSX2 Sync" inside Google Drive for desktop (e.g. G:\My Drive\ArnaSX2 Sync).
 /// Per card name (case-insensitive) the newer copy wins: pulled before a game boots, pushed after it
 /// shuts down. A local card that gets replaced is kept first as "<name>.syncbak".

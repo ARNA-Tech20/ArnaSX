@@ -74,6 +74,8 @@ public:
 
 	void startBackgroundControllerPollTimer();
 	void stopBackgroundControllerPollTimer();
+	/// ArnaSX2 PS1 mode: poll controllers every few ms while no PS2 game runs, so PS1 input is responsive.
+	void setFastControllerPolling(bool fast);
 	void updatePerformanceMetrics(bool force);
 
 public Q_SLOTS:
@@ -197,6 +199,7 @@ private:
 	QSemaphore m_started_semaphore;
 	QEventLoop* m_event_loop = nullptr;
 	QTimer* m_background_controller_polling_timer = nullptr;
+	bool m_fast_controller_polling = false;
 
 	std::atomic_bool m_shutdown_flag{false};
 	std::atomic_bool m_run_fullscreen_ui{false};

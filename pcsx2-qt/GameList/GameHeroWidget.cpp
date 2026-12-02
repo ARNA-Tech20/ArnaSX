@@ -5,6 +5,7 @@
 
 #include "pcsx2/GameList.h"
 #include "pcsx2/VMManager.h"
+#include "PS1/PS1Window.h"
 
 #include "common/FileSystem.h"
 #include "common/Path.h"
@@ -214,8 +215,10 @@ void GameHeroWidget::setEntry(const GameList::Entry* entry, bool library_empty)
 	updateTitleElision();
 
 	// Quick resume: "Continue" when the game was closed with a resume state, and Play then starts it fresh.
-	const bool can_resume = !entry->serial.empty() &&
-							FileSystem::FileExists(VMManager::GetSaveStateFileName(entry->serial.c_str(), entry->crc, -1).c_str());
+	const bool can_resume = (entry->type == GameList::EntryType::PS1Disc) ?
+								PS1Window::HasResumeState(entry->serial, entry->path) :
+								(!entry->serial.empty() &&
+									FileSystem::FileExists(VMManager::GetSaveStateFileName(entry->serial.c_str(), entry->crc, -1).c_str()));
 	m_continue->setVisible(can_resume);
 	m_play->setText(can_resume ? tr("Restart") : tr("Play"));
 

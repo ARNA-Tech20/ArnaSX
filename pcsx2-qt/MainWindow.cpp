@@ -15,6 +15,7 @@
 #include "Tools/PlayStatsDialog.h"
 #include "Tools/ArnaUpdater.h"
 #include "Tools/SaveSyncDialog.h"
+#include "PS1/PS1Window.h"
 #include "QtHost.h"
 #include "QtUtils.h"
 #include "SettingWidgetBinder.h"
@@ -1880,6 +1881,16 @@ void MainWindow::onGameListEntryActivated()
 		return;
 	}
 
+	// ArnaSX2: PS1 games run in ArnaSX2's PS1 window, with their own quick-resume state.
+	if (entry->type == GameList::EntryType::PS1Disc)
+	{
+		const std::optional<bool> ps1_resume =
+			promptForResumeState(QString::fromStdString(PS1Window::ResumeStatePath(entry->serial, entry->path)));
+		if (ps1_resume.has_value())
+			PS1Window::Launch(this, entry->path, entry->serial, QString::fromStdString(entry->GetTitle()), ps1_resume.value());
+		return;
+	}
+
 	// we might still be saving a resume state...
 	VMManager::WaitForSaveStateFlush();
 
@@ -3633,6 +3644,16 @@ QString MainWindow::getDiscDevicePath(const QString& title)
 
 void MainWindow::startGameListEntry(const GameList::Entry& entry, std::optional<s32> save_slot, std::optional<bool> fast_boot, bool load_backup)
 {
+	if (entry.type == GameList::EntryType::PS1Disc)
+	{
+		PS1Window::Launch(this, entry.path, entry.serial, QString::fromStdString(entry.GetTitle()), save_slot == -1);
+		return;
+	}
+	if (PS1Window::IsOpen())
+	{
+		PS1Window::BringToFront();
+		return;
+	}
 	std::shared_ptr<VMBootParameters> params = std::make_shared<VMBootParameters>();
 	params->fast_boot = fast_boot;
 
@@ -4020,6 +4041,11 @@ void MainWindow::updateGameGridActions(const bool show_game_grid, const bool sho
 
 void MainWindow::doStartFile(std::optional<CDVD_SourceType> source, const QString& path)
 {
+	if (PS1Window::IsOpen())
+	{
+		PS1Window::BringToFront();
+		return;
+	}
 	if (s_vm_valid)
 		return;
 

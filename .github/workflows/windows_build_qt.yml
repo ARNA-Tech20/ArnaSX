@@ -165,6 +165,29 @@ jobs:
             Write-Warning "chdman not bundled: $_"
           }
 
+      - name: Bundle the PS1 engine (PCSX-ReARMed)
+        shell: pwsh
+        run: |
+          # ArnaSX2 PS1 mode loads ps1/pcsx_rearmed_libretro.dll from next to ArnaSX2.exe.
+          # Official libretro build, unmodified. Best effort with retries: without it PS1 games say the engine is missing.
+          $url = "https://buildbot.libretro.com/nightly/windows/x86_64/latest/pcsx_rearmed_libretro.dll.zip"
+          $zip = "$env:RUNNER_TEMP\pcsx_rearmed.zip"
+          $ok = $false
+          foreach ($try in 1..3) {
+            try { Invoke-WebRequest -Uri $url -OutFile $zip -TimeoutSec 120; $ok = $true; break }
+            catch { Write-Warning "Attempt $try failed: $_"; Start-Sleep -Seconds (10 * $try) }
+          }
+          if (-not $ok) { Write-Warning "PS1 engine NOT bundled (download failed)."; exit 0 }
+          New-Item -ItemType Directory -Force -Path ./bin/ps1 | Out-Null
+          Expand-Archive -LiteralPath $zip -DestinationPath ./bin/ps1 -Force
+          if (-not (Test-Path ./bin/ps1/pcsx_rearmed_libretro.dll)) { Write-Warning "PS1 engine NOT bundled (dll not in zip)."; exit 0 }
+          @"
+          pcsx_rearmed_libretro.dll is PCSX-ReARMed, built and published by the libretro project
+          ($url), included unmodified. It is licensed under the GNU General Public License,
+          version 2 or (at your option) any later version. Source code: https://github.com/libretro/pcsx_rearmed
+          "@ | Set-Content -Path "./bin/ps1/pcsx_rearmed-license.txt" -Encoding UTF8
+          Get-Item ./bin/ps1/pcsx_rearmed_libretro.dll | Select-Object Name, Length
+
       - name: Rename executable to ArnaSX2
         shell: pwsh
         run: |

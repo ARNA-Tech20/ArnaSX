@@ -468,8 +468,19 @@ void EmuThread::startBackgroundControllerPollTimer()
 	if (m_background_controller_polling_timer->isActive())
 		return;
 
-	m_background_controller_polling_timer->start(
-		FullscreenUI::IsInitialized() ? FULLSCREEN_UI_CONTROLLER_POLLING_INTERVAL : BACKGROUND_CONTROLLER_POLLING_INTERVAL);
+	m_background_controller_polling_timer->start((m_fast_controller_polling || FullscreenUI::IsInitialized()) ?
+													 FULLSCREEN_UI_CONTROLLER_POLLING_INTERVAL :
+													 BACKGROUND_CONTROLLER_POLLING_INTERVAL);
+}
+
+void EmuThread::setFastControllerPolling(bool fast)
+{
+	m_fast_controller_polling = fast;
+	if (m_background_controller_polling_timer && m_background_controller_polling_timer->isActive())
+	{
+		stopBackgroundControllerPollTimer();
+		startBackgroundControllerPollTimer();
+	}
 }
 
 void EmuThread::stopBackgroundControllerPollTimer()

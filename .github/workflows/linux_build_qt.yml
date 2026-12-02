@@ -195,12 +195,12 @@ jobs:
           fetch() { for try in 1 2 3; do curl -fsSL -o "$2" "$1" && return 0; sleep $((10 * try)); done; return 1; }
           shad=https://github.com/shadps4-emu/shadPS4/releases/download/v.0.21.0/shadps4-linux-sdl-0.21.0.zip
           kyty=https://github.com/KytyPS5/KytyPS5/releases/download/KytyPS5-2026-11-30-8b857b3/KytyPS5-2026-11-30-8b857b3-Linux-x86_64.tar.gz
-          # ArnaSX2's own shadPS4 build (v0.21.0 + ArnaSX2 fixes) first, the official one if that is missing.
+          # ArnaSX2's own shadPS4 build (newest shadPS4 + ArnaSX2 fixes) first, the official one if that is missing.
           arna=https://github.com/ARNA-Tech20/shadPS4/releases/download/arnasx2-latest/shadps4-linux-sdl-arnasx2.zip
           if fetch "$arna" /tmp/shadps4.zip; then
             mkdir -p build/bin/ps4 && unzip -o -q /tmp/shadps4.zip -d build/bin/ps4
             chmod +x build/bin/ps4/*.AppImage
-            printf 'shadPS4 v0.21.0 with ArnaSX2 fixes, from %s. GPL-2.0. Source: https://github.com/ARNA-Tech20/shadPS4/tree/arnasx2\n' "$arna" > build/bin/ps4/ArnaSX2-bundled-license.txt
+            printf 'shadPS4 (newest) with ArnaSX2 fixes, from %s. GPL-2.0. Source: https://github.com/ARNA-Tech20/shadPS4/tree/arnasx2\n' "$arna" > build/bin/ps4/ArnaSX2-bundled-license.txt
             ls -la build/bin/ps4
           elif fetch "$shad" /tmp/shadps4.zip; then
             mkdir -p build/bin/ps4 && unzip -o -q /tmp/shadps4.zip -d build/bin/ps4
@@ -214,7 +214,7 @@ jobs:
           kyty_arna=https://github.com/ARNA-Tech20/KytyPS5/releases/download/arnasx2-latest/arnasx2-latest-Linux-x86_64.tar.gz
           if fetch "$kyty_arna" /tmp/kyty.tar.gz; then
             mkdir -p build/bin/ps5 && tar -xzf /tmp/kyty.tar.gz -C build/bin/ps5
-            printf 'KytyPS5 2026-11-30 with ArnaSX2 fixes, from %s. GPL-2.0. Source: https://github.com/ARNA-Tech20/KytyPS5/tree/arnasx2\n' "$kyty_arna" > build/bin/ps5/ArnaSX2-bundled-license.txt
+            printf 'KytyPS5 (newest) with ArnaSX2 fixes, from %s. GPL-2.0. Source: https://github.com/ARNA-Tech20/KytyPS5/tree/arnasx2\n' "$kyty_arna" > build/bin/ps5/ArnaSX2-bundled-license.txt
             ls -la build/bin/ps5 | head
           elif fetch "$kyty" /tmp/kyty.tar.gz; then
             mkdir -p build/bin/ps5 && tar -xzf /tmp/kyty.tar.gz -C build/bin/ps5

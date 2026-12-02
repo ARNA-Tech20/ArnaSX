@@ -210,7 +210,13 @@ jobs:
           else
             echo "::warning::PS4 engine NOT bundled"
           fi
-          if fetch "$kyty" /tmp/kyty.tar.gz; then
+          # ArnaSX2's own KytyPS5 build (with fixes) first, the official one if that is missing.
+          kyty_arna=https://github.com/ARNA-Tech20/KytyPS5/releases/download/arnasx2-latest/arnasx2-latest-Linux-x86_64.tar.gz
+          if fetch "$kyty_arna" /tmp/kyty.tar.gz; then
+            mkdir -p build/bin/ps5 && tar -xzf /tmp/kyty.tar.gz -C build/bin/ps5
+            printf 'KytyPS5 2026-11-30 with ArnaSX2 fixes, from %s. GPL-2.0. Source: https://github.com/ARNA-Tech20/KytyPS5/tree/arnasx2\n' "$kyty_arna" > build/bin/ps5/ArnaSX2-bundled-license.txt
+            ls -la build/bin/ps5 | head
+          elif fetch "$kyty" /tmp/kyty.tar.gz; then
             mkdir -p build/bin/ps5 && tar -xzf /tmp/kyty.tar.gz -C build/bin/ps5
             printf 'KytyPS5 2026-11-30-8b857b3, unmodified official Linux build from %s. GPL-2.0. Source: https://github.com/KytyPS5/KytyPS5\n' "$kyty" > build/bin/ps5/ArnaSX2-bundled-license.txt
             ls -la build/bin/ps5 | head

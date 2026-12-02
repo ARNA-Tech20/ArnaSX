@@ -211,6 +211,7 @@
     <addaction name="actionConvertToChd"/>
     <addaction name="actionImportPs2Save"/>
     <addaction name="actionPlayStats"/>
+    <addaction name="actionNextGen"/>
     <addaction name="actionSaveSync"/>
     <addaction name="actionLibraryCleanup"/>
     <addaction name="actionAutoCovers"/>
@@ -1114,6 +1115,17 @@
    </property>
    <property name="text">
     <string>Convert ISO/CUE to &amp;CHD...</string>
+   </property>
+  </action>
+  <action name="actionNextGen">
+   <property name="icon">
+    <iconset theme="trophy-line"/>
+   </property>
+   <property name="text">
+    <string>PS&amp;4 &amp;&amp; PS5 Games...</string>
+   </property>
+   <property name="shortcut">
+    <string>Ctrl+4</string>
    </property>
   </action>
   <action name="actionConsoleLayout">

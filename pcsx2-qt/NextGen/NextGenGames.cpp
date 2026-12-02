@@ -1,0 +1,196 @@
+// SPDX-FileCopyrightText: 2026 ArnaSX2 (Ricky Azwan / ARNA-Tech20)
+// SPDX-License-Identifier: GPL-3.0+
+
+#include "NextGenGames.h"
+
+#include "pcsx2/Config.h"
+#include "pcsx2/Host.h"
+
+#include <QtCore/QDir>
+#include <QtCore/QDirIterator>
+#include <QtCore/QFile>
+#include <QtCore/QFileInfo>
+#include <QtCore/QJsonDocument>
+#include <QtCore/QJsonObject>
+#include <QtCore/QtEndian>
+
+#include <set>
+
+namespace NextGenGames
+{
+	std::optional<std::pair<QString, QString>> ParseParamSfo(const QByteArray& data)
+	{
+		// Header: "\0PSF", version, key table offset, data table offset, entry count (little-endian u32s).
+		if (data.size() < 20 || data.left(4) != QByteArray("\0PSF", 4))
+			return std::nullopt;
+		auto u32 = [&data](qsizetype off) { return qFromLittleEndian<quint32>(data.constData() + off); };
+		auto u16 = [&data](qsizetype off) { return qFromLittleEndian<quint16>(data.constData() + off); };
+		const quint32 key_table = u32(8), data_table = u32(12), count = u32(16);
+		if (count > 4096 || 20 + static_cast<qsizetype>(count) * 16 > data.size())
+			return std::nullopt;
+		QString title, title_id;
+		for (quint32 i = 0; i < count; i++)
+		{
+			const qsizetype e = 20 + static_cast<qsizetype>(i) * 16;
+			const qsizetype key_off = static_cast<qsizetype>(key_table) + u16(e);
+			const quint16 fmt = u16(e + 2);
+			const quint32 len = u32(e + 4);
+			const qsizetype data_off = static_cast<qsizetype>(data_table) + u32(e + 12);
+			if (key_off >= data.size() || data_off + len > static_cast<quint32>(data.size()))
+				continue;
+			const QByteArray key(data.constData() + key_off);
+			if (fmt != 0x0204 && fmt != 0x0004) // UTF-8 strings only
+				continue;
+			QByteArray value = data.mid(data_off, len);
+			const qsizetype nul = value.indexOf('\0');
+			if (nul >= 0)
+				value.truncate(nul);
+			if (key == "TITLE")
+				title = QString::fromUtf8(value);
+			else if (key == "TITLE_ID")
+				title_id = QString::fromUtf8(value);
+		}
+		if (title.isEmpty() && title_id.isEmpty())
+			return std::nullopt;
+		return std::make_pair(title.isEmpty() ? title_id : title, title_id);
+	}
+
+	std::optional<std::pair<QString, QString>> ParseParamJson(const QByteArray& data)
+	{
+		const QJsonObject root = QJsonDocument::fromJson(data).object();
+		if (root.isEmpty())
+			return std::nullopt;
+		const QString id = root.value(QStringLiteral("titleId")).toString();
+		const QJsonObject loc = root.value(QStringLiteral("localizedParameters")).toObject();
+		const QString lang = loc.value(QStringLiteral("defaultLanguage")).toString(QStringLiteral("en-US"));
+		QString title = loc.value(lang).toObject().value(QStringLiteral("titleName")).toString();
+		if (title.isEmpty())
+			title = loc.value(QStringLiteral("en-US")).toObject().value(QStringLiteral("titleName")).toString();
+		if (title.isEmpty() && id.isEmpty())
+			return std::nullopt;
+		return std::make_pair(title.isEmpty() ? id : title, id);
+	}
+
+	static QByteArray ReadAll(const QString& path)
+	{
+		QFile f(path);
+		return f.open(QIODevice::ReadOnly) ? f.read(4 * 1024 * 1024) : QByteArray();
+	}
+
+	std::optional<Game> ReadGameDir(const QString& dir)
+	{
+		const QDir d(dir);
+		if (!d.exists(QStringLiteral("eboot.bin")))
+			return std::nullopt;
+		Game g;
+		if (d.exists(QStringLiteral("sce_sys/param.json")))
+		{
+			const auto p = ParseParamJson(ReadAll(d.filePath(QStringLiteral("sce_sys/param.json"))));
+			if (!p)
+				return std::nullopt;
+			g.platform = Platform::PS5;
+			g.title = p->first;
+			g.title_id = p->second;
+		}
+		else if (d.exists(QStringLiteral("sce_sys/param.sfo")))
+		{
+			const auto p = ParseParamSfo(ReadAll(d.filePath(QStringLiteral("sce_sys/param.sfo"))));
+			if (!p)
+				return std::nullopt;
+			g.platform = Platform::PS4;
+			g.title = p->first;
+			g.title_id = p->second;
+		}
+		else
+		{
+			return std::nullopt;
+		}
+		g.dir = QDir::toNativeSeparators(d.absolutePath());
+		if (d.exists(QStringLiteral("sce_sys/icon0.png")))
+			g.icon = d.filePath(QStringLiteral("sce_sys/icon0.png"));
+		for (const char* pic : {"sce_sys/pic1.png", "sce_sys/pic0.png"})
+		{
+			if (g.backdrop.isEmpty() && d.exists(QLatin1String(pic)))
+				g.backdrop = d.filePath(QLatin1String(pic));
+		}
+		return g;
+	}
+
+	std::vector<Game> Scan(const QStringList& roots)
+	{
+		std::vector<Game> games;
+		std::set<QString> seen;
+		for (const QString& root : roots)
+		{
+			// A root may itself be a game, or hold games up to three folders down (Games/PS4/CUSA12345).
+			QStringList level{root};
+			for (int depth = 0; depth <= 3 && !level.isEmpty(); depth++)
+			{
+				QStringList next;
+				for (const QString& dir : level)
+				{
+					if (auto g = ReadGameDir(dir))
+					{
+						if (seen.insert(QDir(dir).absolutePath().toLower()).second)
+							games.push_back(*g);
+						continue; // do not look inside a game
+					}
+					for (const QFileInfo& sub : QDir(dir).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot))
+						next << sub.absoluteFilePath();
+				}
+				level = next;
+			}
+		}
+		std::sort(games.begin(), games.end(), [](const Game& a, const Game& b) { return a.title.localeAwareCompare(b.title) < 0; });
+		return games;
+	}
+
+	QStringList Folders()
+	{
+		QStringList out;
+		for (const std::string& f : Host::GetBaseStringListSetting("ArnaSX2", "NextGenFolders"))
+			out << QString::fromStdString(f);
+		return out;
+	}
+
+	void SetFolders(const QStringList& folders)
+	{
+		std::vector<std::string> list;
+		for (const QString& f : folders)
+			list.push_back(f.toStdString());
+		Host::SetBaseStringListSettingValue("ArnaSX2", "NextGenFolders", list);
+		Host::CommitBaseSettingChanges();
+	}
+
+	QString EmulatorPath(Platform platform)
+	{
+		const QDir dir(QDir(QString::fromStdString(EmuFolders::AppRoot)).filePath(platform == Platform::PS4 ? QStringLiteral("ps4") : QStringLiteral("ps5")));
+		// The exact name has changed between releases, so look for it.
+		const QStringList wanted = platform == Platform::PS4 ? QStringList{QStringLiteral("shadps4")} : QStringList{QStringLiteral("kyty_emulator"), QStringLiteral("kytyps5"), QStringLiteral("kyty")};
+		QDirIterator it(dir.absolutePath(), {QStringLiteral("*.exe"), QStringLiteral("*")}, QDir::Files | QDir::Executable, QDirIterator::Subdirectories);
+		QString best;
+		while (it.hasNext())
+		{
+			const QFileInfo fi(it.next());
+			const QString base = fi.completeBaseName().toLower();
+			if (base.contains(QStringLiteral("updater")) || base.contains(QStringLiteral("launcher")))
+				continue;
+			for (int rank = 0; rank < wanted.size(); rank++)
+			{
+				if (base == wanted[rank] || (rank == wanted.size() - 1 && base.startsWith(wanted[rank])))
+				{
+					if (best.isEmpty() || rank == 0)
+						best = fi.absoluteFilePath();
+				}
+			}
+		}
+		return best;
+	}
+
+	QStringList LaunchArguments(const Game& game)
+	{
+		if (game.platform == Platform::PS4)
+			return {QStringLiteral("-g"), game.dir};
+		return {QStringLiteral("--game"), game.dir};
+	}
+} // namespace NextGenGames

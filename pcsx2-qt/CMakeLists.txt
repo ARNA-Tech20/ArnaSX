@@ -62,6 +62,10 @@ target_sources(pcsx2-qt PRIVATE
 	Tools/LibraryCleanupDialog.h
 	Tools/ProblemReport.cpp
 	Tools/ProblemReport.h
+	NextGen/NextGenGames.cpp
+	NextGen/NextGenGames.h
+	NextGen/NextGenWindow.cpp
+	NextGen/NextGenWindow.h
 	PS1/PS1Window.cpp
 	PS1/PS1Window.h
 	GameList/GameHeroWidget.h

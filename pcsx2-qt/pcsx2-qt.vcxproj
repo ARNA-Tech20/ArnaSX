@@ -180,6 +180,8 @@
     <ClCompile Include="Tools\SaveSyncDialog.cpp" />
     <ClCompile Include="Tools\LibraryCleanupDialog.cpp" />
     <ClCompile Include="Tools\ProblemReport.cpp" />
+    <ClCompile Include="NextGen\NextGenGames.cpp" />
+    <ClCompile Include="NextGen\NextGenWindow.cpp" />
     <ClCompile Include="PS1\PS1Window.cpp" />
     <ClCompile Include="AboutDialog.cpp" />
     <ClCompile Include="AutoUpdaterDialog.cpp" />

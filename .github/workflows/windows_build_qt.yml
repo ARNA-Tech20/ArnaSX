@@ -188,6 +188,33 @@ jobs:
           "@ | Set-Content -Path "./bin/ps1/pcsx_rearmed-license.txt" -Encoding UTF8
           Get-Item ./bin/ps1/pcsx_rearmed_libretro.dll | Select-Object Name, Length
 
+      - name: Bundle the PS4 and PS5 emulators (shadPS4, KytyPS5)
+        shell: pwsh
+        run: |
+          # ArnaSX2 runs PS4 games with shadPS4 and PS5 games with KytyPS5 (both GPL-2.0, unmodified
+          # official Windows builds). Pinned versions, updated on purpose after testing. Best effort.
+          $bundles = @(
+            @{ dir = "ps4"; name = "shadPS4 v0.18.0"; src = "https://github.com/shadps4-emu/shadPS4";
+               url = "https://github.com/shadps4-emu/shadPS4/releases/download/v.0.18.0/shadps4-win64-sdl-0.18.0.zip" },
+            @{ dir = "ps5"; name = "KytyPS5 2026-10-24-906d255"; src = "https://github.com/KytyPS5/KytyPS5";
+               url = "https://github.com/KytyPS5/KytyPS5/releases/download/KytyPS5-2026-10-24-906d255/KytyPS5-2026-10-24-906d255-Windows-x64.zip" }
+          )
+          foreach ($b in $bundles) {
+            $zip = Join-Path $env:RUNNER_TEMP ($b.dir + ".zip")
+            $ok = $false
+            foreach ($try in 1..3) {
+              try { Invoke-WebRequest -Uri $b.url -OutFile $zip -TimeoutSec 300; $ok = $true; break }
+              catch { Write-Warning "$($b.name) attempt $try failed: $_"; Start-Sleep -Seconds (10 * $try) }
+            }
+            if (-not $ok) { Write-Warning "$($b.name) NOT bundled"; continue }
+            $dest = "./bin/$($b.dir)"
+            New-Item -ItemType Directory -Force -Path $dest | Out-Null
+            Expand-Archive -LiteralPath $zip -DestinationPath $dest -Force
+            "$($b.name), unmodified official Windows build from $($b.url). GPL-2.0. Source code: $($b.src)" |
+              Set-Content -Path "$dest/ArnaSX2-bundled-license.txt" -Encoding UTF8
+            Get-ChildItem -Path $dest -Recurse -Filter *.exe | Select-Object FullName, Length
+          }
+
       - name: Rename executable to ArnaSX2
         shell: pwsh
         run: |

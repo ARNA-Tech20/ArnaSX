@@ -119,6 +119,12 @@
     <ClCompile Include="Tools\ProblemReport.cpp">
       <Filter>GameList</Filter>
     </ClCompile>
+    <ClCompile Include="NextGen\NextGenGames.cpp">
+      <Filter>GameList</Filter>
+    </ClCompile>
+    <ClCompile Include="NextGen\NextGenWindow.cpp">
+      <Filter>GameList</Filter>
+    </ClCompile>
     <ClCompile Include="PS1\PS1Window.cpp">
       <Filter>GameList</Filter>
     </ClCompile>

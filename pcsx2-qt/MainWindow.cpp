@@ -17,6 +17,7 @@
 #include "Tools/SaveSyncDialog.h"
 #include "Tools/LibraryCleanupDialog.h"
 #include "Tools/ProblemReport.h"
+#include "NextGen/NextGenWindow.h"
 #include "PS1/PS1Window.h"
 #include "QtHost.h"
 #include "QtUtils.h"
@@ -649,6 +650,7 @@ void MainWindow::connectSignals()
 	// ArnaSX2: import saves downloaded from the internet into a memory card.
 	m_ui.actionConsoleLayout->setChecked(Host::GetBaseBoolSettingValue("UI", "ArnaConsoleView", true));
 	connect(m_ui.actionConsoleLayout, &QAction::toggled, this, [this](bool on) { m_game_list_widget->setConsoleLayout(on); });
+	connect(m_ui.actionNextGen, &QAction::triggered, this, [this]() { NextGenWindow::Show(this); });
 	connect(m_ui.actionReportProblem, &QAction::triggered, this, [this]() { ProblemReport::Show(this); });
 	connect(m_ui.actionLibraryCleanup, &QAction::triggered, this, [this]() {
 		LibraryCleanupDialog::Show(this, []() { g_main_window->refreshGameList(false, false); });

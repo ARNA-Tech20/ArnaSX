@@ -194,10 +194,10 @@ jobs:
           # ArnaSX2 runs PS4 games with shadPS4 and PS5 games with KytyPS5 (both GPL-2.0, unmodified
           # official Windows builds). Pinned versions, updated on purpose after testing. Best effort.
           $bundles = @(
-            @{ dir = "ps4"; name = "shadPS4 v0.18.0"; src = "https://github.com/shadps4-emu/shadPS4";
-               url = "https://github.com/shadps4-emu/shadPS4/releases/download/v.0.18.0/shadps4-win64-sdl-0.18.0.zip" },
-            @{ dir = "ps5"; name = "KytyPS5 2026-10-24-906d255"; src = "https://github.com/KytyPS5/KytyPS5";
-               url = "https://github.com/KytyPS5/KytyPS5/releases/download/KytyPS5-2026-10-24-906d255/KytyPS5-2026-10-24-906d255-Windows-x64.zip" }
+            @{ dir = "ps4"; name = "shadPS4 v0.21.0"; src = "https://github.com/shadps4-emu/shadPS4";
+               url = "https://github.com/shadps4-emu/shadPS4/releases/download/v.0.21.0/shadps4-win64-sdl-0.21.0.zip" },
+            @{ dir = "ps5"; name = "KytyPS5 2026-11-30-8b857b3"; src = "https://github.com/KytyPS5/KytyPS5";
+               url = "https://github.com/KytyPS5/KytyPS5/releases/download/KytyPS5-2026-11-30-8b857b3/KytyPS5-2026-11-30-8b857b3-Windows-x64.zip" }
           )
           foreach ($b in $bundles) {
             $zip = Join-Path $env:RUNNER_TEMP ($b.dir + ".zip")

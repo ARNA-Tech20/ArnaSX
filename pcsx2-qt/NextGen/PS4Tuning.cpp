@@ -859,8 +859,12 @@ namespace PS4Tuning
 			static const QRegularExpression heap(QStringLiteral(R"(\(graphics card\): (\d+) MB used of (\d+) MB)"));
 			QString gpu_name;
 			qint64 used = 0, budget = 0;
-			for (qsizetype i = lost + 1; i < lines.size() && i < lost + 12; i++)
+			QString driver_says;
+			for (qsizetype i = lost + 1; i < lines.size() && i < lost + 16; i++)
 			{
+				if (lines[i].startsWith(QLatin1String("Driver fault: ")) && !lines[i].contains(QLatin1String("does not report")) &&
+					!lines[i].contains(QLatin1String("not available")))
+					driver_says = lines[i].mid(14).trimmed();
 				if (lines[i].startsWith(QLatin1String("GPU: ")))
 					gpu_name = lines[i].mid(5).section(QLatin1String(" (vendor"), 0, 0).trimmed();
 				const QRegularExpressionMatch m = heap.match(lines[i]);
@@ -870,7 +874,7 @@ namespace PS4Tuning
 					budget += m.captured(2).toLongLong();
 				}
 			}
-			const QString detail = context(lost, 6);
+			const QString detail = context(lost, 12);
 			if (budget > 0 && used * 100 >= budget * 90)
 				return {true, QStringLiteral("Your graphics card ran out of memory (%1 of %2 MB used).").arg(used).arg(budget), detail,
 					QStringLiteral("This game needs more graphics memory than %1 has. Close every other program (browsers use graphics "
@@ -883,8 +887,9 @@ namespace PS4Tuning
 					.arg(used)
 					.arg(budget),
 				detail,
-				QStringLiteral("The card had memory to spare, so its driver crashed or took too long. Update the graphics driver, and keep Safe "
-							   "graphics ticked in Game Settings. If it still happens, send a report: this needs a fix in the PS5 engine."),
+				(driver_says.isEmpty() ? QString() : QStringLiteral("The driver's own explanation: %1\n\n").arg(driver_says)) +
+					QStringLiteral("The card had memory to spare, so its driver crashed or took too long. Update the graphics driver, and keep Safe "
+								   "graphics ticked in Game Settings. If it still happens, send a report: this needs a fix in the PS5 engine."),
 				ps5 ? "SafeGraphics" : nullptr};
 		}
 		for (const Marker& m : gpu)

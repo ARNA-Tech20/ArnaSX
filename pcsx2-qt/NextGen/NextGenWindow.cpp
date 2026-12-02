@@ -21,6 +21,7 @@
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QPointer>
 #include <QtCore/QProcess>
+#include <QtCore/QRegularExpression>
 #include <QtCore/QStorageInfo>
 #include <QtCore/QProcessEnvironment>
 #include <QtCore/QTimer>
@@ -45,6 +46,7 @@
 #include <QtWidgets/QToolButton>
 #include <QtWidgets/QVBoxLayout>
 
+#include <algorithm>
 #include <cstring>
 #include <ctime>
 #include <mutex>
@@ -763,6 +765,25 @@ namespace
 				.arg(name)
 				.arg(QString::number(pkg_info.size() * 1.1 / 1073741824.0, 'f', 1), QString::number(storage.bytesAvailable() / 1073741824.0, 'f', 1));
 
+		// A PS4 package starts with the bytes 7F 'C' 'N' 'T'. Anything else (a PS5 package, a renamed
+		// archive, a broken download) is something no PS4 extractor can open.
+		{
+			QFile head(pkg);
+			QByteArray magic;
+			if (head.open(QIODevice::ReadOnly))
+				magic = head.read(4);
+			if (magic != QByteArray("\x7f" "CNT", 4))
+				return tr("✗ %1: this is not a PS4 package. PS5 packages cannot be unpacked; a PS5 game has to be in folder form already.").arg(name);
+		}
+		// Folders that exist now, to spot output a tool puts next to the .pkg or next to itself instead
+		// of where it was told.
+		const auto folders_in = [](const QString& dir) {
+			return QDir(dir).entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+		};
+		const QString tool_dir = QFileInfo(tool).absolutePath();
+		const QStringList before_games = folders_in(games_dir);
+		const QStringList before_tool = folders_in(tool_dir);
+
 		const QString work = QDir(games_dir).filePath(QStringLiteral("_arnasx2_unpacking_") + pkg_info.completeBaseName());
 		QDir(work).removeRecursively(); // only ever ArnaSX2's own leftover from a cancelled run
 		QDir().mkpath(work);
@@ -802,20 +823,51 @@ namespace
 
 		const auto fail = [&](const QString& why) {
 			QDir(work).removeRecursively();
-			const QString tail = QString::fromLocal8Bit(output).trimmed().right(300);
-			return tr("✗ %1: %2").arg(name, why) + (tail.isEmpty() ? QString() : QStringLiteral("\n    ") + tail);
+			// The tool repeats "Extracting file N of M" with carriage returns; keep the real messages.
+			QStringList said;
+			for (const QString& line : QString::fromLocal8Bit(output).split(QRegularExpression(QStringLiteral("[\\r\\n]+")), Qt::SkipEmptyParts))
+			{
+				if (!line.contains(QLatin1String("Extracting file")) && !line.trimmed().isEmpty())
+					said << line.trimmed();
+			}
+			const QString tail = said.mid(std::max<qsizetype>(0, said.size() - 4)).join(QStringLiteral(" | ")).right(400);
+			return tr("✗ %1: %2").arg(name, why) + (tail.isEmpty() ? QString() : tr("\n    The tool said: ") + tail);
 		};
-		const std::optional<Unpacked> content = FindUnpacked(work);
+		std::optional<Unpacked> content = FindUnpacked(work);
 		if (!content)
+		{
+			// Some tools ignore the output folder: look at folders that appeared next to the .pkg or the tool.
+			for (const auto& [dir, before] : {std::pair{games_dir, before_games}, std::pair{tool_dir, before_tool}})
+			{
+				for (const QString& sub : folders_in(dir))
+				{
+					if (!content && !before.contains(sub) && !sub.startsWith(QLatin1String("_arnasx2_unpacking_")))
+						content = FindUnpacked(QDir(dir).filePath(sub));
+				}
+			}
+		}
+		if (!content)
+		{
+			// Say why in plain words when the tool's own message is one ArnaSX2 knows.
+			const QString said = QString::fromLocal8Bit(output);
+			if (said.contains(QLatin1String("doesn't appear to be a valid PKG"), Qt::CaseInsensitive))
+				return fail(tr("the tool says this is not a valid PS4 package (the download may be broken or incomplete)"));
+			if (said.contains(QLatin1String("Cannot open PKG"), Qt::CaseInsensitive) || said.contains(QLatin1String("Cannot extract PKG"), Qt::CaseInsensitive))
+				return fail(tr("the tool could not read this package. Packages bought from the PlayStation Store are locked to the "
+							   "console and cannot be unpacked on a PC; only packages dumped from your own console in unlocked form can"));
 			return fail(proc.exitCode() != 0 ? tr("the tool reported an error (code %1)").arg(proc.exitCode()) :
-											   tr("the tool finished but no game files were found in its output"));
+											   tr("the tool finished but produced no game files. If a window opened instead, this tool "
+												  "does not work from the command line: use pkg_extractor (Change Tool)"));
+		}
 		QStringList roots = Folders();
 		roots << games_dir;
 		QString reason;
 		const QString target = PlacementFor(*content, games_dir, Scan(roots), &reason);
 		if (target.isEmpty())
 			return fail(reason);
-		if (!QDir().rename(content->dir, target))
+		// A tool that wrote straight into the games folder may already have put it in the right place.
+		const bool in_place = QDir::cleanPath(content->dir).compare(QDir::cleanPath(target), Qt::CaseInsensitive) == 0;
+		if (!in_place && !QDir().rename(content->dir, target))
 			return fail(tr("could not move it to %1").arg(QDir::toNativeSeparators(target)));
 		QDir(work).removeRecursively(); // what is left of the tool's wrapper folders
 		return tr("✓ %1 → %2").arg(name, QFileInfo(target).fileName());
@@ -850,9 +902,20 @@ void NextGenWindow::UnpackPackages(QWidget* parent)
 	}
 	if (g_main_window)
 		g_main_window->refreshGameList(false, false);
-	QMessageBox box(QMessageBox::Information, tr("Unpack .pkg"), tr("Finished. Unpacked games are in your library under PS4."), QMessageBox::Ok, parent);
-	box.setInformativeText(summary.join(QLatin1Char('\n')) +
-						   tr("\n\nThe .pkg files are left where they were. Once a game plays, you can delete its .pkg to free space."));
+	const int ok = static_cast<int>(std::count_if(summary.begin(), summary.end(), [](const QString& line) { return line.startsWith(QStringLiteral("✓")); }));
+	const int total = static_cast<int>(summary.size());
+	QMessageBox box(ok == 0 ? QMessageBox::Warning : QMessageBox::Information, tr("Unpack .pkg"),
+		ok == 0 ? tr("Nothing could be unpacked. The reason for each file is below.") :
+				  tr("%1 of %2 unpacked. Unpacked games are in your library under PS4.").arg(ok).arg(total),
+		QMessageBox::Ok, parent);
+	box.setInformativeText(summary.join(QStringLiteral("\n\n")) +
+						   (ok > 0 ? tr("\n\nThe .pkg files are left where they were. Once a game plays, you can delete its .pkg to free space.") : QString()));
+	// Kept for Report a Problem.
+	{
+		QFile log(QDir(WorkingDirectory(Platform::PS4)).filePath(QStringLiteral("arnasx2-unpack.log")));
+		if (log.open(QIODevice::WriteOnly | QIODevice::Truncate))
+			log.write(summary.join(QStringLiteral("\n\n")).toUtf8());
+	}
 	QPushButton* change = box.addButton(tr("Change Tool..."), QMessageBox::ActionRole);
 	box.exec();
 	if (box.clickedButton() == change)

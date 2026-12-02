@@ -3,6 +3,7 @@
 
 #include "ProblemReport.h"
 
+#include "NextGen/NextGenGames.h"
 #include "NextGen/PS4Tuning.h"
 #include "ArnaUpdater.h"
 #include "QtUtils.h"
@@ -149,6 +150,11 @@ void ProblemReport::Show(QWidget* parent, const QString& game_title, const QStri
 					  .toUtf8());
 		// PS4/PS5 games run in their own emulators; their last run's output names the exact error.
 		out.write(QStringLiteral("\nCPU: %1\n").arg(PS4Tuning::HostCpuIsAmd() ? QStringLiteral("AMD (has SSE4a)") : QStringLiteral("not AMD (no SSE4a)")).toUtf8());
+		{
+			QFile unpack(QDir(NextGenGames::WorkingDirectory(NextGenGames::Platform::PS4)).filePath(QStringLiteral("arnasx2-unpack.log")));
+			if (unpack.open(QIODevice::ReadOnly))
+				out.write(QStringLiteral("\n---- last .pkg unpack ----\n%1\n").arg(QString::fromUtf8(unpack.read(16384))).toUtf8());
+		}
 		for (const bool ps5 : {false, true})
 		{
 			const QString tail = PS4Tuning::RunLogTail(ps5, 300);

@@ -105,6 +105,8 @@ jobs:
       - name: Publish versioned release
         uses: softprops/action-gh-release@v2
         with:
+          # A personal access token (secret RELEASE_TOKEN) when set; GitHub's built-in token otherwise.
+          token: ${{ secrets.RELEASE_TOKEN || github.token }}
           tag_name: v1.0.${{ github.run_number }}
           target_commitish: ${{ github.sha }}
           name: ArnaSX2 v1.0.${{ github.run_number }}
@@ -139,6 +141,8 @@ jobs:
       - name: Update the fixed "latest" download links
         uses: softprops/action-gh-release@v2
         with:
+          # A personal access token (secret RELEASE_TOKEN) when set; GitHub's built-in token otherwise.
+          token: ${{ secrets.RELEASE_TOKEN || github.token }}
           tag_name: latest
           name: ArnaSX2 (latest build)
           prerelease: false
@@ -153,7 +157,7 @@ jobs:
 
       - name: Keep only the 10 newest versions
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
         run: |
           gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName,createdAt \
             --jq '[.[] | select(.tagName | test("^v[0-9]"))] | sort_by(.createdAt) | reverse | .[10:] | .[].tagName' |

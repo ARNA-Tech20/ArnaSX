@@ -1968,6 +1968,7 @@ Pcsx2Config::Pcsx2Config()
 	// ArnaSX2 defaults: load the whole disc into RAM (no SD card / HDD stutter) and unlock 50/60 FPS.
 	CdvdPrecache = true;
 	Enable60FpsPatches = true;
+	SaveStateOnShutdown = true; // ArnaSX2 quick resume
 	// ArnaSX2: 16:9 widescreen patches on by default (games without a patch stay 4:3).
 	EnableWideScreenPatches = true;
 	EnableRecordingTools = true;

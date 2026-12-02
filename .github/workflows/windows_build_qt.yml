@@ -70,6 +70,13 @@ jobs:
           echo "#define DEFAULT_UPDATER_CHANNEL \"stable\"" > ./pcsx2-qt/DefaultUpdaterChannel.h
           cat ./pcsx2-qt/DefaultUpdaterChannel.h
 
+      # ArnaSX2: the in-app updater compares this number with the newest v1.0.N release.
+      - name: Stamp ArnaSX2 build number
+        shell: bash
+        run: |
+          echo "#define ARNA_BUILD_NUMBER ${{ github.run_number }}" > ./pcsx2-qt/ArnaBuildInfo.h
+          cat ./pcsx2-qt/ArnaBuildInfo.h
+
       - name: Prepare Artifact Metadata
         id: artifact-metadata
         shell: bash

@@ -42,6 +42,7 @@
 #include "USB/USB.h"
 #include "Vif_Dynarec.h"
 #include "VMManager.h"
+#include "ArnaSaveSync.h"
 #include "ps2/BiosTools.h"
 
 #include "common/Console.h"
@@ -1506,6 +1507,9 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
 	// Figure out which game we're running! This also loads game settings.
 	UpdateDiscDetails(true);
 
+	// ArnaSX2: newer memory cards from the Android build (Google Drive sync folder) before the cards open.
+	ArnaSaveSync::Pull();
+
 	ScopedGuard close_memcards(&FileMcd_EmuClose);
 
 	// Read fast boot setting late so it can be overridden per-game.
@@ -1753,6 +1757,7 @@ void VMManager::Shutdown(bool save_resume_state)
 	DoCDVDclose();
 	FWclose();
 	FileMcd_EmuClose();
+	ArnaSaveSync::Push(); // ArnaSX2: changed cards out to the sync folder for the Android build
 
 	// If the fullscreen UI is running, do a hardware reset on the GS
 	// so that the texture cache and targets are all cleared.

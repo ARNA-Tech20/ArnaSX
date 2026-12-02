@@ -37,6 +37,8 @@ public:
 
 Q_SIGNALS:
 	void playRequested();
+	/// ArnaSX2 quick resume: continue from the state saved when the game was last closed.
+	void continueRequested();
 	void menuRequested(const QPoint& global_pos);
 	void addGameDirectoryRequested();
 
@@ -62,6 +64,7 @@ private:
 	QLabel* m_title = nullptr;
 	QLabel* m_details = nullptr;
 	QPushButton* m_play = nullptr;
+	QPushButton* m_continue = nullptr;
 	QToolButton* m_more = nullptr;
 	QPushButton* m_add_dir = nullptr;
 

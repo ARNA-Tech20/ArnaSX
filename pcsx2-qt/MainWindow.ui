@@ -209,6 +209,7 @@
     <addaction name="actionConvertToChd"/>
     <addaction name="actionImportPs2Save"/>
     <addaction name="actionPlayStats"/>
+    <addaction name="actionSaveSync"/>
     <addaction name="actionControllerTester"/>
     <addaction name="actionToggleSoftwareRendering"/>
     <addaction name="separator"/>
@@ -1101,6 +1102,14 @@
    </property>
    <property name="text">
     <string>Convert ISO/CUE to &amp;CHD...</string>
+   </property>
+  </action>
+  <action name="actionSaveSync">
+   <property name="icon">
+    <iconset theme="save-3-line"/>
+   </property>
+   <property name="text">
+    <string>Save &amp;Sync (Google Drive)...</string>
    </property>
   </action>
   <action name="actionPlayStats">

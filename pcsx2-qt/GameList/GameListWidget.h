@@ -48,6 +48,8 @@ public:
 	~GameListWidget();
 
 	__fi GameListModel* getModel() const { return m_model; }
+	/// ArnaSX2: re-read the spotlight (e.g. a resume state appeared after a game closed).
+	void refreshHero();
 
 	void initialize();
 
@@ -75,6 +77,7 @@ Q_SIGNALS:
 
 	void selectionChanged();
 	void entryActivated();
+	void entryResumeRequested();
 	void entryContextMenuRequested(const QPoint& point);
 
 	void addGameDirectoryRequested();

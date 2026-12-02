@@ -371,6 +371,7 @@ void GameListWidget::initialize()
 	m_ui.verticalLayout->insertWidget(0, m_hero_container);
 	m_hero_container->setVisible(Host::GetBaseBoolSettingValue("UI", "ArnaShowHero", true));
 	connect(m_hero, &GameHeroWidget::playRequested, this, [this]() { emit entryActivated(); });
+	connect(m_hero, &GameHeroWidget::continueRequested, this, [this]() { emit entryResumeRequested(); });
 	connect(m_hero, &GameHeroWidget::menuRequested, this, [this](const QPoint& pos) { emit entryContextMenuRequested(pos); });
 	connect(m_hero, &GameHeroWidget::addGameDirectoryRequested, this, [this]() { emit addGameDirectoryRequested(); });
 	m_ui.stack->setAutoFillBackground(false);
@@ -771,9 +772,42 @@ void GameListWidget::selectFirstEntryIfNone()
 																	static_cast<QAbstractItemView*>(m_table_view);
 	QItemSelectionModel* sel = view->selectionModel();
 	if (sel && !sel->currentIndex().isValid())
-		sel->setCurrentIndex(m_sort_model->index(0, 0), QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+	{
+		// ArnaSX2: start on the game played most recently, so its "Continue" is one click away.
+		QModelIndex start = m_sort_model->index(0, 0);
+		{
+			auto lock = GameList::GetLock();
+			std::time_t newest = 0;
+			int newest_row = -1;
+			for (u32 i = 0; i < GameList::GetEntryCount(); i++)
+			{
+				const GameList::Entry* e = GameList::GetEntryByIndex(i);
+				if (e && e->last_played_time > newest)
+				{
+					newest = e->last_played_time;
+					newest_row = static_cast<int>(i);
+				}
+			}
+			if (newest_row >= 0)
+			{
+				const QModelIndex mapped = m_sort_model->mapFromSource(m_model->index(newest_row, 0));
+				if (mapped.isValid())
+					start = mapped;
+			}
+		}
+		sel->setCurrentIndex(start, QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+		view->scrollTo(start);
+	}
 	else if (sel)
 		updateHero(m_sort_model->mapToSource(sel->currentIndex()).row());
+}
+
+void GameListWidget::refreshHero()
+{
+	QAbstractItemView* view = (m_ui.stack->currentIndex() == 1) ? static_cast<QAbstractItemView*>(m_list_view) :
+																	static_cast<QAbstractItemView*>(m_table_view);
+	const QModelIndex current = view->selectionModel() ? view->selectionModel()->currentIndex() : QModelIndex();
+	updateHero(current.isValid() ? m_sort_model->mapToSource(current).row() : -1);
 }
 
 void GameListWidget::updateHero(int source_row)

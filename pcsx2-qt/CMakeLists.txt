@@ -54,6 +54,10 @@ target_sources(pcsx2-qt PRIVATE
 	Tools/SaveImportAction.h
 	Tools/PlayStatsDialog.cpp
 	Tools/PlayStatsDialog.h
+	Tools/ArnaUpdater.cpp
+	Tools/ArnaUpdater.h
+	Tools/SaveSyncDialog.cpp
+	Tools/SaveSyncDialog.h
 	GameList/GameHeroWidget.h
 	GameList/GameListModel.cpp
 	GameList/GameListModel.h

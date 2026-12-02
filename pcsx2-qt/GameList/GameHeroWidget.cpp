@@ -4,7 +4,9 @@
 #include "GameHeroWidget.h"
 
 #include "pcsx2/GameList.h"
+#include "pcsx2/VMManager.h"
 
+#include "common/FileSystem.h"
 #include "common/Path.h"
 
 #include <QtCore/QDateTime>
@@ -100,6 +102,14 @@ GameHeroWidget::GameHeroWidget(QWidget* parent)
 	m_play->setDefault(false);
 	connect(m_play, &QPushButton::clicked, this, &GameHeroWidget::playRequested);
 
+	m_continue = new QPushButton(tr("Continue"), this);
+	m_continue->setObjectName(QStringLiteral("arnaHeroPlay"));
+	m_continue->setIcon(QIcon::fromTheme(QStringLiteral("play-line")));
+	m_continue->setCursor(Qt::PointingHandCursor);
+	m_continue->setMinimumSize(132, 44);
+	m_continue->setToolTip(tr("Carry on from where you closed the game"));
+	connect(m_continue, &QPushButton::clicked, this, &GameHeroWidget::continueRequested);
+
 	m_more = new QToolButton(this);
 	m_more->setObjectName(QStringLiteral("arnaHeroMore"));
 	m_more->setText(QStringLiteral("⋯")); // ⋯
@@ -124,6 +134,7 @@ GameHeroWidget::GameHeroWidget(QWidget* parent)
 
 	QHBoxLayout* buttons = new QHBoxLayout();
 	buttons->setSpacing(10);
+	buttons->addWidget(m_continue);
 	buttons->addWidget(m_play);
 	buttons->addWidget(m_add_dir);
 	buttons->addWidget(m_more);
@@ -163,6 +174,7 @@ void GameHeroWidget::setEntry(const GameList::Entry* entry, bool library_empty)
 {
 	const bool has_entry = (entry != nullptr);
 	m_play->setVisible(has_entry);
+	m_continue->setVisible(false);
 	m_more->setVisible(has_entry);
 	m_add_dir->setVisible(!has_entry && library_empty);
 	m_platform->setVisible(has_entry);
@@ -200,6 +212,12 @@ void GameHeroWidget::setEntry(const GameList::Entry* entry, bool library_empty)
 
 	m_title_text = QString::fromStdString(entry->GetTitle());
 	updateTitleElision();
+
+	// Quick resume: "Continue" when the game was closed with a resume state, and Play then starts it fresh.
+	const bool can_resume = !entry->serial.empty() &&
+							FileSystem::FileExists(VMManager::GetSaveStateFileName(entry->serial.c_str(), entry->crc, -1).c_str());
+	m_continue->setVisible(can_resume);
+	m_play->setText(can_resume ? tr("Restart") : tr("Play"));
 
 	QStringList details;
 	if (entry->total_played_time > 0)

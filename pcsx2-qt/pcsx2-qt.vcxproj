@@ -176,6 +176,8 @@
     <ClCompile Include="Tools\ChdConvertDialog.cpp" />
     <ClCompile Include="Tools\SaveImportAction.cpp" />
     <ClCompile Include="Tools\PlayStatsDialog.cpp" />
+    <ClCompile Include="Tools\ArnaUpdater.cpp" />
+    <ClCompile Include="Tools\SaveSyncDialog.cpp" />
     <ClCompile Include="AboutDialog.cpp" />
     <ClCompile Include="AutoUpdaterDialog.cpp" />
     <ClCompile Include="CoverDownloadDialog.cpp" />

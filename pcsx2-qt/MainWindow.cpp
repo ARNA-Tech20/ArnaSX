@@ -13,6 +13,8 @@
 #include "Tools/ChdConvertDialog.h"
 #include "Tools/SaveImportAction.h"
 #include "Tools/PlayStatsDialog.h"
+#include "Tools/ArnaUpdater.h"
+#include "Tools/SaveSyncDialog.h"
 #include "QtHost.h"
 #include "QtUtils.h"
 #include "SettingWidgetBinder.h"
@@ -640,6 +642,7 @@ void MainWindow::connectSignals()
 	SettingWidgetBinder::BindWidgetToBoolSetting(nullptr, m_ui.actionInputRecControllerLogs, "Logging", "EnableControllerLogs", false);
 	connect(m_ui.actionInputRecOpenViewer, &QAction::triggered, this, &MainWindow::onInputRecOpenViewer);
 	// ArnaSX2: import saves downloaded from the internet into a memory card.
+	connect(m_ui.actionSaveSync, &QAction::triggered, this, [this]() { SaveSyncDialog::Show(this); });
 	connect(m_ui.actionPlayStats, &QAction::triggered, this, [this]() { PlayStatsDialog::Show(this); });
 	connect(m_ui.actionImportPs2Save, &QAction::triggered, this, [this]() { SaveImportAction::Run(this); });
 	// ArnaSX2: ISO/CUE -> CHD converter (bundled MAME chdman).
@@ -655,6 +658,13 @@ void MainWindow::connectSignals()
 	connect(m_game_list_widget, &GameListWidget::refreshComplete, this, &MainWindow::onGameListRefreshComplete);
 	connect(m_game_list_widget, &GameListWidget::selectionChanged, this, &MainWindow::onGameListSelectionChanged, Qt::QueuedConnection);
 	connect(m_game_list_widget, &GameListWidget::entryActivated, this, &MainWindow::onGameListEntryActivated, Qt::QueuedConnection);
+	connect(m_game_list_widget, &GameListWidget::entryResumeRequested, this, [this]() {
+		const std::optional<GameList::Entry> entry = m_game_list_widget->getSelectedEntry();
+		if (!entry.has_value() || s_vm_valid)
+			return;
+		VMManager::WaitForSaveStateFlush();
+		startGameListEntry(entry.value(), std::optional<s32>(-1), std::nullopt);
+	}, Qt::QueuedConnection);
 	connect(m_game_list_widget, &GameListWidget::entryContextMenuRequested, this, &MainWindow::onGameListEntryContextMenuRequested,
 		Qt::QueuedConnection);
 	connect(m_game_list_widget, &GameListWidget::addGameDirectoryRequested, this,
@@ -2342,30 +2352,10 @@ void MainWindow::onAboutActionTriggered()
 
 void MainWindow::checkForUpdates(bool display_message, bool force_check)
 {
+	// ArnaSX2: updates come from github.com/ARNA-Tech20/ArnaSX2 releases, never from official PCSX2.
 	if (!AutoUpdaterDialog::isSupported())
 	{
-		if (display_message)
-		{
-			QMessageBox mbox(this);
-			mbox.setWindowTitle(tr("Updater Error"));
-			mbox.setWindowIcon(QtHost::GetAppIcon());
-			mbox.setTextFormat(Qt::RichText);
-
-			QString message;
-#ifdef _WIN32
-			message = tr("<p>Sorry, you are trying to update a PCSX2 version which is not an official GitHub release. To "
-						 "prevent incompatibilities, the auto-updater is only enabled on official builds.</p>"
-						 "<p>To obtain an official build, please download from the link below:</p>"
-						 "<p><a href=\"https://pcsx2.net/downloads/\">https://pcsx2.net/downloads/</a></p>");
-#else
-			message = tr("Automatic updating is not supported on the current platform.");
-#endif
-
-			mbox.setText(message);
-			mbox.setIcon(QMessageBox::Critical);
-			mbox.exec();
-		}
-
+		ArnaUpdater::Check(this, display_message);
 		return;
 	}
 
@@ -2770,6 +2760,12 @@ void MainWindow::onVMStopped()
 	updateWindowState();
 	updateStatusBarWidgetVisibility();
 	updateInputRecordingActions(false);
+
+	// ArnaSX2: the resume state is written in the background; show "Continue" once it is there.
+	QTimer::singleShot(1500, m_game_list_widget, [this]() {
+		VMManager::WaitForSaveStateFlush();
+		m_game_list_widget->refreshHero();
+	});
 
 	// If we're closing or in batch mode, quit the whole application now.
 	if (m_is_closing || Host::InBatchMode())

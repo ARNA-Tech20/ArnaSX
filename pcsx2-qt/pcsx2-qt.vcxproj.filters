@@ -107,6 +107,12 @@
     <ClCompile Include="Tools\PlayStatsDialog.cpp">
       <Filter>GameList</Filter>
     </ClCompile>
+    <ClCompile Include="Tools\ArnaUpdater.cpp">
+      <Filter>GameList</Filter>
+    </ClCompile>
+    <ClCompile Include="Tools\SaveSyncDialog.cpp">
+      <Filter>GameList</Filter>
+    </ClCompile>
     <ClCompile Include="GameList\GameListModel.cpp">
       <Filter>GameList</Filter>
     </ClCompile>

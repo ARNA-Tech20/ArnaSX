@@ -847,7 +847,7 @@ namespace PS4Tuning
 			qsizetype at = find_last(QStringLiteral("cannot safely trap"));
 			if (at >= 0)
 				return {true, QStringLiteral("The game used an AMD-only CPU instruction in a way the PS5 engine cannot handle on this CPU yet."),
-					context(at, 2), QStringLiteral("In Game Settings, tick Intel CPU fix and Crash protection. If both are already on, this game needs a fix in the engine: send a report.")};
+					context(at, 2), QStringLiteral("In Game Settings, tick Intel CPU fix and Crash protection. If both are already on, untick Intel CPU fix and try once more; if it still stops, send a report.")};
 			at = find_last(QStringLiteral("--- Fatal Error ---"));
 			if (at >= 0)
 			{

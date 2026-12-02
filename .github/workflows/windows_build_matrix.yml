@@ -34,8 +34,21 @@ jobs:
       configuration: Release
     secrets: inherit
 
+  build_linux:
+    name: "Linux"
+    uses: ./.github/workflows/linux_build_qt.yml
+    with:
+      jobName: "AppImage"
+      artifactPrefixName: "ArnaSX2-linux-x64-appimage"
+      compiler: clang
+      cmakeflags: ""
+      buildAppImage: true
+    secrets: inherit
+
   release:
-    needs: [build_qt_avx2, build_qt_sse4]
+    needs: [build_qt_avx2, build_qt_sse4, build_linux]
+    # Windows builds must pass; a Linux failure only leaves the AppImage out of the release.
+    if: ${{ !cancelled() && needs.build_qt_avx2.result == 'success' && needs.build_qt_sse4.result == 'success' }}
     name: "Publish Release"
     runs-on: ubuntu-latest
     steps:
@@ -52,6 +65,20 @@ jobs:
           pattern: ArnaSX2-windows-x64-sse4*
           path: dl-sse4
           merge-multiple: true
+
+      - name: Download Linux AppImage
+        if: ${{ needs.build_linux.result == 'success' }}
+        uses: actions/download-artifact@v5
+        with:
+          pattern: ArnaSX2-linux-x64-appimage*
+          path: dl-linux
+          merge-multiple: true
+
+      - name: Name the AppImage
+        if: ${{ needs.build_linux.result == 'success' }}
+        run: |
+          f=$(find dl-linux -name '*.AppImage' | head -n1)
+          [ -n "$f" ] && cp "$f" ArnaSX2-linux-x64.AppImage && chmod +x ArnaSX2-linux-x64.AppImage && ls -lh ArnaSX2-linux-x64.AppImage || echo "no AppImage"
 
       - name: Package zips
         run: |
@@ -81,6 +108,7 @@ jobs:
           files: |
             ArnaSX2-windows-x64.zip
             ArnaSX2-windows-x64-sse4.zip
+            ArnaSX2-linux-x64.AppImage
           body: |
             ArnaSX2: PCSX2 versi Ricky Azwan, build automatik dari commit ${{ github.sha }}.
 
@@ -100,6 +128,7 @@ jobs:
             - `ArnaSX2-windows-x64.zip`: untuk kebanyakan PC (CPU dengan AVX2, sejak ~2013). Lebih laju.
             - `ArnaSX2-windows-x64-sse4.zip`: untuk PC lama tanpa AVX2 (contoh Intel Core gen 1-3, AMD sebelum 2015).
             Perlukan Windows 10/11 64-bit.
+            - `ArnaSX2-linux-x64.AppImage`: untuk Linux dan Steam Deck (mod Desktop). Jadikan boleh-laksana (chmod +x) dan buka.
             Berasaskan PCSX2 (https://github.com/PCSX2/pcsx2), lesen GPL-3.0.
 
       - name: Update the fixed "latest" download links
@@ -113,6 +142,7 @@ jobs:
           files: |
             ArnaSX2-windows-x64.zip
             ArnaSX2-windows-x64-sse4.zip
+            ArnaSX2-linux-x64.AppImage
           body: |
             Pautan tetap ke build terkini. Nota versi penuh: https://github.com/${{ github.repository }}/releases/tag/v1.0.${{ github.run_number }}
 

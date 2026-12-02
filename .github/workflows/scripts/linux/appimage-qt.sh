@@ -116,6 +116,8 @@ $LINUXDEPLOY --plugin qt --appdir="$OUTDIR" --executable="$BUILDDIR/bin/pcsx2-qt
 
 echo "Copying resources into AppDir..."
 cp -a "$BUILDDIR/bin/resources" "$OUTDIR/usr/bin"
+# ArnaSX2 PS1 mode: the PS1 engine sits in ps1/ next to the executable.
+if [ -d "$BUILDDIR/bin/ps1" ]; then cp -a "$BUILDDIR/bin/ps1" "$OUTDIR/usr/bin/"; fi
 
 # Restore unstripped deps (for cache).
 rm -fr "$DEPSDIR"

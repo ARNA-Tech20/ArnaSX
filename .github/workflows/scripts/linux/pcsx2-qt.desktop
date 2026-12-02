@@ -2,9 +2,9 @@
 Version=1.0
 Terminal=false
 Type=Application
-Name=PCSX2
+Name=ArnaSX2
 StartupWMClass=pcsx2-qt
-GenericName=PlayStation 2 Emulator
+GenericName=PS2 and PS1 Emulator
 Comment=Sony PlayStation 2 emulator
 Exec=pcsx2-qt
 Icon=PCSX2

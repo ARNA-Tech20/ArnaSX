@@ -62,6 +62,10 @@ namespace NextGenGames
 
 	/// The bundled emulator for @p platform (ps4/ or ps5/ next to ArnaSX2), or empty when missing.
 	QString EmulatorPath(Platform platform);
+
+	/// True when the bundled engine is ArnaSX2's own build (it has options the official build does
+	/// not know, and an unknown option stops the engine).
+	bool EngineHasArnaFixes(Platform platform);
 	/// The folder the emulator runs in and keeps its data in. Windows: next to its exe (portable, as
 	/// shipped). Linux: ArnaSX2's data folder, because the AppImage's own folder is read-only.
 	/// For PS4 the folder holds "user", which makes shadPS4 keep everything there.

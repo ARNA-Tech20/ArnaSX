@@ -293,13 +293,15 @@ namespace
 			return;
 		// When one of the game's compatibility switches addresses this error and it is off, turn it on,
 		// so trying again is the only thing left to do.
+		// When the first switch is already on and the crash is the same, the next one up is tried.
 		QString advice = why.advice;
-		if (why.fix_option && !PS4Tuning::GetOption(s_running.title_id, s_running.ps5, why.fix_option))
+		const char* const fix = PS4Tuning::NextFix(s_running.title_id, s_running.ps5, why.fix_option);
+		if (fix && !PS4Tuning::GetOption(s_running.title_id, s_running.ps5, fix))
 		{
-			PS4Tuning::SetOption(s_running.title_id, why.fix_option, true);
+			PS4Tuning::SetOption(s_running.title_id, fix, true);
 			for (const PS4Tuning::Option& o : PS4Tuning::Options(s_running.ps5))
 			{
-				if (std::strcmp(o.key, why.fix_option) == 0)
+				if (std::strcmp(o.key, fix) == 0)
 					advice = tr("ArnaSX2 has switched on \"%1\" for this game. Start it again.\n\n").arg(tr(o.label)) + advice;
 			}
 		}

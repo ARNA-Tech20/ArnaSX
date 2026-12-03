@@ -341,6 +341,14 @@ namespace NextGenGames
 		return best;
 	}
 
+	bool EngineHasArnaFixes(Platform platform)
+	{
+		// Written by the build when it bundles the engine; names which build it took.
+		QFile note(QDir(QDir(QString::fromStdString(EmuFolders::AppRoot)).filePath(platform == Platform::PS4 ? QStringLiteral("ps4") : QStringLiteral("ps5")))
+					   .filePath(QStringLiteral("ArnaSX2-bundled-license.txt")));
+		return note.open(QIODevice::ReadOnly) && note.read(4096).contains("ArnaSX2 fixes");
+	}
+
 	QString WorkingDirectory(Platform platform)
 	{
 		QString dir;

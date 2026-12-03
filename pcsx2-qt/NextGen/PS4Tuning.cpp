@@ -682,6 +682,11 @@ namespace PS4Tuning
 				"Use when the screen goes black and the graphics driver restarts (on AMD cards the AMD Bug Report Tool "
 				"appears). Sends work to the graphics card in smaller pieces and waits for the screen. Slower.",
 				false});
+			o.push_back({"BasicGraphics", "Basic graphics features (if Safe graphics was not enough)",
+				"Stops the PS5 engine using the newer, optional features of your graphics card and uses its simpler "
+				"methods instead. Try it with Safe graphics when the graphics driver still crashes. Slower, and a few "
+				"effects can look different.",
+				false});
 			o.push_back({"AccurateTextures", "Accurate textures",
 				"Fixes missing textures and wrong transparency in some games. Slower.", false});
 			o.push_back({"HiddenObjects", "Hide what should be hidden",
@@ -727,9 +732,20 @@ namespace PS4Tuning
 		Host::CommitBaseSettingChanges();
 	}
 
-	QStringList PS5Arguments(const QString& title_id) { return PS5ArgumentsFor(title_id, HostCpuIsAmd(), IsWindowsHost()); }
+	QStringList PS5Arguments(const QString& title_id)
+	{
+		return PS5ArgumentsFor(title_id, HostCpuIsAmd(), IsWindowsHost(), NextGenGames::EngineHasArnaFixes(NextGenGames::Platform::PS5));
+	}
 
-	QStringList PS5ArgumentsFor(const QString& title_id, bool host_is_amd, bool windows)
+	const char* NextFix(const QString& title_id, bool ps5, const char* fix_option)
+	{
+		// Graphics driver crashes: Safe graphics first, then Basic graphics features on top of it.
+		if (ps5 && fix_option && std::strcmp(fix_option, "SafeGraphics") == 0 && GetOption(title_id, true, "SafeGraphics"))
+			return "BasicGraphics";
+		return fix_option;
+	}
+
+	QStringList PS5ArgumentsFor(const QString& title_id, bool host_is_amd, bool windows, bool arna_engine)
 	{
 		const std::vector<Option> options = OptionsFor(true, host_is_amd, windows);
 		const auto on = [&](const char* key) { return GetOptionWith(title_id, options, key); };
@@ -763,6 +779,9 @@ namespace PS4Tuning
 			// Needs proper testing on AMD cards.
 			args << QStringLiteral("--flush-draws") << QStringLiteral("128") << QStringLiteral("--present-mode") << QStringLiteral("Fifo");
 		}
+		// An option of ArnaSX2's own engine build only; the official build stops on an option it does not know.
+		if (arna_engine && on("BasicGraphics"))
+			args << QStringLiteral("--basic-gpu-features");
 		if (on("AccurateTextures"))
 			args << QStringLiteral("--sync-raw-image-buffers");
 		if (on("HiddenObjects"))
@@ -888,8 +907,9 @@ namespace PS4Tuning
 					.arg(budget),
 				detail,
 				(driver_says.isEmpty() ? QString() : QStringLiteral("The driver's own explanation: %1\n\n").arg(driver_says)) +
-					QStringLiteral("The card had memory to spare, so its driver crashed or took too long. Update the graphics driver, and keep Safe "
-								   "graphics ticked in Game Settings. If it still happens, send a report: this needs a fix in the PS5 engine."),
+					QStringLiteral("The card had memory to spare, so its driver crashed or took too long. Update the graphics driver. In Game "
+								   "Settings, Safe graphics and then Basic graphics features make the game easier on the driver. If it "
+								   "still happens with both ticked, send a report: this needs a fix in the PS5 engine."),
 				ps5 ? "SafeGraphics" : nullptr};
 		}
 		for (const Marker& m : gpu)

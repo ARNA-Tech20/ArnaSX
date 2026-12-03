@@ -105,7 +105,11 @@ namespace PS4Tuning
 	/// full screen, shader cache, no splash/notice screens, plus the game's profile.
 	QStringList PS5Arguments(const QString& title_id);
 	/// The same, for a given CPU kind (exposed for tests).
-	QStringList PS5ArgumentsFor(const QString& title_id, bool host_is_amd, bool windows);
+	QStringList PS5ArgumentsFor(const QString& title_id, bool host_is_amd, bool windows, bool arna_engine = true);
+
+	/// The switch to turn on for a crash whose usual fix (`fix_option`) is already on for this game:
+	/// the next step up, or `fix_option` itself when there is none. Null stays null.
+	const char* NextFix(const QString& title_id, bool ps5, const char* fix_option);
 
 	/// Writes config.json, the game's profile and its patch set. Call right before starting a PS4 game.
 	/// Returns false (with @p error) only when the user folder can't be written.

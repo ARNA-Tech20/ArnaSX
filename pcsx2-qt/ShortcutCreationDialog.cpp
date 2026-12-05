@@ -11,7 +11,7 @@
 #include "common/StringUtil.h"
 #include "VMManager.h"
 
-ShortcutCreationDialog::ShortcutCreationDialog(QWidget* parent, const QString& title, const QString& path)
+ShortcutCreationDialog::ShortcutCreationDialog(QWidget* parent, const QString& title, const QString& path, const QString& cover_path)
 	: QDialog(parent)
 	, m_title(title)
 	, m_path(path)
@@ -62,6 +62,19 @@ ShortcutCreationDialog::ShortcutCreationDialog(QWidget* parent, const QString& t
 
 	m_ui.iconPreview->setPixmap(QtHost::GetAppIcon().pixmap(m_ui.iconPreview->size()));
 	m_ui.resetIconButton->setEnabled(false);
+
+	// ArnaSX2: the game's cover is the shortcut's icon to begin with. "Reset" goes back to the app icon.
+	if (!cover_path.isEmpty())
+	{
+		const std::string icon_file = QtUtils::MakeShortcutIcon(cover_path.toStdString(), title.toStdString());
+		const QPixmap cover(cover_path);
+		if (!icon_file.empty() && !cover.isNull())
+		{
+			m_ui.iconPath->setText(QString::fromStdString(icon_file));
+			m_ui.iconPreview->setPixmap(cover.scaled(m_ui.iconPreview->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation));
+			m_ui.resetIconButton->setEnabled(true);
+		}
+	}
 
 	connect(m_ui.browseIconButton, &QPushButton::clicked, [&]() {
 #if defined(_WIN32)

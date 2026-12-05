@@ -3,8 +3,10 @@
 
 #include "QtUtils.h"
 
+#include <QtCore/QBuffer>
 #include <QtCore/QCoreApplication>
 #include <QtCore/QDir>
+#include <QtCore/QFile>
 #include <QtCore/QFileInfo>
 #include <QtCore/QLocale>
 #include <QtCore/QtGlobal>
@@ -13,6 +15,7 @@
 #include <QtGui/QAction>
 #include <QtGui/QDesktopServices>
 #include <QtGui/QIcon>
+#include <QtGui/QImage>
 #include <QtGui/QKeyEvent>
 #include <QtGui/QPainter>
 #include <QtWidgets/QComboBox>
@@ -579,6 +582,88 @@ namespace QtUtils
 		return std::getenv("APPIMAGE") != nullptr;
 	}
 
+	// The picture fitted into a transparent square of `size` pixels, keeping its shape.
+	static QImage SquareIconImage(const QImage& image, int size)
+	{
+		QImage square(size, size, QImage::Format_ARGB32);
+		square.fill(Qt::transparent);
+		const QImage scaled = image.scaled(size, size, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+		QPainter painter(&square);
+		painter.drawImage((size - scaled.width()) / 2, (size - scaled.height()) / 2, scaled);
+		painter.end();
+		return square;
+	}
+
+	QByteArray EncodeIco(const QImage& image)
+	{
+		if (image.isNull())
+			return {};
+
+		// An .ico is a small directory followed by one picture per size. Windows Vista and later
+		// accept PNG data for each picture.
+		static constexpr int sizes[] = {256, 48, 32, 16};
+		std::vector<QByteArray> pngs;
+		for (const int size : sizes)
+		{
+			QByteArray png;
+			QBuffer buffer(&png);
+			buffer.open(QIODevice::WriteOnly);
+			if (!SquareIconImage(image, size).save(&buffer, "PNG"))
+				return {};
+			pngs.push_back(std::move(png));
+		}
+
+		QByteArray out;
+		const auto u8 = [&out](quint8 v) { out.append(static_cast<char>(v)); };
+		const auto u16 = [&u8](quint16 v) { u8(v & 0xff); u8(v >> 8); };
+		const auto u32 = [&u16](quint32 v) { u16(v & 0xffff); u16(v >> 16); };
+		u16(0); // reserved
+		u16(1); // type: icon
+		u16(static_cast<quint16>(pngs.size()));
+		quint32 offset = 6 + 16 * static_cast<quint32>(pngs.size());
+		for (size_t i = 0; i < pngs.size(); i++)
+		{
+			u8(sizes[i] >= 256 ? 0 : static_cast<quint8>(sizes[i])); // width, 0 means 256
+			u8(sizes[i] >= 256 ? 0 : static_cast<quint8>(sizes[i])); // height
+			u8(0); // palette colours
+			u8(0); // reserved
+			u16(1); // colour planes
+			u16(32); // bits per pixel
+			u32(static_cast<quint32>(pngs[i].size()));
+			u32(offset);
+			offset += static_cast<quint32>(pngs[i].size());
+		}
+		for (const QByteArray& png : pngs)
+			out.append(png);
+		return out;
+	}
+
+	std::string MakeShortcutIcon(const std::string& image_path, const std::string& name)
+	{
+		const QImage image(QString::fromStdString(image_path));
+		const std::string clean_name = Path::SanitizeFileName(name);
+		if (image.isNull() || clean_name.empty())
+			return {};
+
+		const std::string dir = Path::Combine(EmuFolders::DataRoot, "shortcut-icons");
+		if (!FileSystem::EnsureDirectoryExists(dir.c_str(), false))
+			return {};
+
+#if defined(_WIN32)
+		const std::string path = Path::Combine(dir, clean_name + ".ico");
+		const QByteArray ico = EncodeIco(image);
+		QFile file(QString::fromStdString(path));
+		if (ico.isEmpty() || !file.open(QIODevice::WriteOnly | QIODevice::Truncate) || file.write(ico) != ico.size())
+			return {};
+		file.close();
+#else
+		const std::string path = Path::Combine(dir, clean_name + ".png");
+		if (!SquareIconImage(image, 256).save(QString::fromStdString(path), "PNG"))
+			return {};
+#endif
+		return Path::ToNativePath(path);
+	}
+
 	void CreateShortcut(QWidget* parent, const std::string& name, const std::string& game_path,
 		std::vector<std::string> passed_cli_args, const std::string& custom_args,
 		const std::string& icon_path, bool is_desktop, bool prompt_for_destination)
@@ -616,7 +701,7 @@ namespace QtUtils
 				link_file = Path::ToNativePath(fmt::format("{}/{}.lnk", directory_utf8, clean_name));
 			else
 			{
-				const std::string pcsx2_start_menu_dir = Path::ToNativePath(fmt::format("{}/PCSX2", directory_utf8));
+				const std::string pcsx2_start_menu_dir = Path::ToNativePath(fmt::format("{}/ArnaSX2", directory_utf8));
 				if (!FileSystem::EnsureDirectoryExists(pcsx2_start_menu_dir.c_str(), false))
 				{
 					QMessageBox::critical(parent, tr_msg("Failed to create shortcut"), tr_msg("Could not create start menu directory."), QMessageBox::StandardButton::Ok, QMessageBox::StandardButton::Ok);
@@ -719,7 +804,7 @@ namespace QtUtils
 		}
 
 		// Set the description (shown as the shortcut's tooltip)
-		const std::wstring description = tr_msg("PlayStation 2 Emulator").toStdWString();
+		const std::wstring description = tr_msg("ArnaSX2 PS Hub").toStdWString();
 		res = pShellLink->SetDescription(description.c_str());
 		if (FAILED(res))
 		{
@@ -835,8 +920,8 @@ namespace QtUtils
 			}
 			else
 			{
-				// Copy PCSX2 icon
-				icon_name = "PCSX2";
+				// Copy the ArnaSX2 icon
+				icon_name = "ArnaSX2";
 				const std::string icon_dest = fmt::format("{}/icons/hicolor/512x512/apps/", QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation).toStdString());
 				const std::string icon_path_dest = fmt::format("{}/{}.png", icon_dest, icon_name);
 				if (FileSystem::EnsureDirectoryExists(icon_dest.c_str(), true))
@@ -879,10 +964,10 @@ namespace QtUtils
 			final_args + "\n" +
 			"Name=" +
 			name + "\n" +
-			"GenericName=PlayStation 2 Emulator\n"
+			"GenericName=ArnaSX2 PS Hub\n"
 			"Icon=" +
 			icon_name + "\n" +
-			"Comment=Sony PlayStation 2 Emulator\n"
+			"Comment=Start this game in ArnaSX2\n"
 			"Keywords=game;emulator;\n"
 			"Categories=Game;Emulator;\n";
 		std::string_view sv(file_content);

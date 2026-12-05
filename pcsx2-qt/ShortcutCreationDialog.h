@@ -11,7 +11,8 @@ class ShortcutCreationDialog final : public QDialog
 	Q_OBJECT
 
 public:
-	ShortcutCreationDialog(QWidget* parent, const QString& title, const QString& path);
+	/// `cover_path`: the game's cover picture, used as the shortcut's icon unless the user picks another.
+	ShortcutCreationDialog(QWidget* parent, const QString& title, const QString& path, const QString& cover_path = {});
 	~ShortcutCreationDialog() = default;
 
 protected:

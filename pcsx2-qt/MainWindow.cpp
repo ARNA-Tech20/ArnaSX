@@ -2561,7 +2561,9 @@ void MainWindow::onCreateGameShortcutTriggered()
 	const QString title = QString::fromStdString(entry->GetTitle());
 	const QString path = QString::fromStdString(entry->path);
 
-	ShortcutCreationDialog dlg(this, title, path);
+	// The cover shown in the library becomes the shortcut's icon.
+	const QString cover = QString::fromStdString(GameList::GetCoverImagePathForEntry(&entry.value()));
+	ShortcutCreationDialog dlg(this, title, path, cover);
 	dlg.exec();
 }
 #endif

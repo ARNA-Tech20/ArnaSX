@@ -39,6 +39,7 @@ class QTableView;
 class QTreeView;
 class QVariant;
 class QWidget;
+class QImage;
 class QUrl;
 
 namespace QtUtils
@@ -219,6 +220,15 @@ namespace QtUtils
 	bool IsRunningInAppImage();
 
 	/// Creates a desktop or launcher (Start Menu / applications) shortcuts
+	/// ArnaSX2: turns a picture (a game's cover) into an icon file a shortcut can use: a square .ico on
+	/// Windows, a square .png elsewhere, kept in the data folder under shortcut-icons/. Returns the
+	/// file's path, or an empty string when the picture cannot be read or the icon cannot be written.
+	std::string MakeShortcutIcon(const std::string& image_path, const std::string& name);
+
+	/// The bytes of a Windows .ico holding `image` at 256, 48, 32 and 16 pixels, fitted into a
+	/// transparent square without stretching. Empty for a null image.
+	QByteArray EncodeIco(const QImage& image);
+
 	void CreateShortcut(QWidget* parent, const std::string& name, const std::string& game_path,
 		std::vector<std::string> passed_cli_args, const std::string& custom_args,
 		const std::string& icon_path, bool is_desktop, bool prompt_for_destination = true);

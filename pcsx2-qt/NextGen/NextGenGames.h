@@ -61,6 +61,10 @@ namespace NextGenGames
 	void SetFolders(const QStringList& folders);
 
 	/// The bundled emulator for @p platform (ps4/ or ps5/ next to ArnaSX2), or empty when missing.
+	/// Start of the name of the folder a .pkg is unpacked into before the game is moved into place.
+	/// The library scan skips these.
+	inline constexpr char UNPACK_FOLDER_PREFIX[] = "_arnasx2_unpacking_";
+
 	QString EmulatorPath(Platform platform);
 
 	/// True when the bundled engine is ArnaSX2's own build (it has options the official build does

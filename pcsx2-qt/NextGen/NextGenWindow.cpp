@@ -786,8 +786,13 @@ namespace
 		const QStringList before_games = folders_in(games_dir);
 		const QStringList before_tool = folders_in(tool_dir);
 
-		const QString work = QDir(games_dir).filePath(QStringLiteral("_arnasx2_unpacking_") + pkg_info.completeBaseName());
+		const QString work = QDir(games_dir).filePath(QLatin1String(UNPACK_FOLDER_PREFIX) + pkg_info.completeBaseName());
 		QDir(work).removeRecursively(); // only ever ArnaSX2's own leftover from a cancelled run
+		// The library as it is before unpacking. Taken now, so that the game about to be unpacked into
+		// the work folder can never be mistaken for one that is "already in your library".
+		QStringList roots = Folders();
+		roots << games_dir;
+		const std::vector<Game> existing = Scan(roots);
 		QDir().mkpath(work);
 
 		QProcess proc;
@@ -843,7 +848,7 @@ namespace
 			{
 				for (const QString& sub : folders_in(dir))
 				{
-					if (!content && !before.contains(sub) && !sub.startsWith(QLatin1String("_arnasx2_unpacking_")))
+					if (!content && !before.contains(sub) && !sub.startsWith(QLatin1String(UNPACK_FOLDER_PREFIX)))
 						content = FindUnpacked(QDir(dir).filePath(sub));
 				}
 			}
@@ -861,10 +866,8 @@ namespace
 											   tr("the tool finished but produced no game files. If a window opened instead, this tool "
 												  "does not work from the command line: use pkg_extractor (Change Tool)"));
 		}
-		QStringList roots = Folders();
-		roots << games_dir;
 		QString reason;
-		const QString target = PlacementFor(*content, games_dir, Scan(roots), &reason);
+		const QString target = PlacementFor(*content, games_dir, existing, &reason);
 		if (target.isEmpty())
 			return fail(reason);
 		// A tool that wrote straight into the games folder may already have put it in the right place.

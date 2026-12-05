@@ -170,6 +170,9 @@ namespace NextGenGames
 					if (dir.endsWith(QStringLiteral("-UPDATE"), Qt::CaseInsensitive) || dir.endsWith(QStringLiteral("-patch"), Qt::CaseInsensitive) ||
 						dir.endsWith(QStringLiteral("-mods"), Qt::CaseInsensitive))
 						continue;
+					// A package being unpacked is not a game in the library yet.
+					if (QFileInfo(dir).fileName().startsWith(QLatin1String(UNPACK_FOLDER_PREFIX)))
+						continue;
 					if (auto g = ReadGameDir(dir))
 					{
 						if (seen.insert(QDir(dir).absolutePath().toLower()).second)

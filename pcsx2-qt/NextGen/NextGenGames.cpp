@@ -6,6 +6,8 @@
 #include "pcsx2/Config.h"
 #include "pcsx2/Host.h"
 
+#include <QtCore/QDateTime>
+#include <QtCore/QHash>
 #include <QtCore/QDir>
 #include <QtCore/QDirIterator>
 #include <QtCore/QFile>
@@ -350,6 +352,39 @@ namespace NextGenGames
 		QFile note(QDir(QDir(QString::fromStdString(EmuFolders::AppRoot)).filePath(platform == Platform::PS4 ? QStringLiteral("ps4") : QStringLiteral("ps5")))
 					   .filePath(QStringLiteral("ArnaSX2-bundled-license.txt")));
 		return note.open(QIODevice::ReadOnly) && note.read(4096).contains("ArnaSX2 fixes");
+	}
+
+	bool FileContainsText(const QString& path, const QByteArray& text)
+	{
+		QFile file(path);
+		if (text.isEmpty() || !file.open(QIODevice::ReadOnly))
+			return false;
+		// Read in pieces, keeping the end of each piece so text across a boundary is still found.
+		QByteArray window;
+		while (!file.atEnd())
+		{
+			window += file.read(1 << 20);
+			if (window.contains(text))
+				return true;
+			window = window.right(text.size() - 1);
+		}
+		return false;
+	}
+
+	bool EngineSupportsOption(Platform platform, const char* option)
+	{
+		const QString exe = EmulatorPath(platform);
+		if (exe.isEmpty())
+			return false;
+		// Remembered per program file (path, size and date), so the file is read once per engine build.
+		const QFileInfo fi(exe);
+		const QString key = QStringLiteral("%1|%2|%3|%4").arg(exe).arg(fi.size()).arg(fi.lastModified().toMSecsSinceEpoch()).arg(QLatin1String(option));
+		static QHash<QString, bool> known;
+		if (const auto it = known.constFind(key); it != known.constEnd())
+			return it.value();
+		const bool found = FileContainsText(exe, QByteArray(option));
+		known.insert(key, found);
+		return found;
 	}
 
 	QString WorkingDirectory(Platform platform)

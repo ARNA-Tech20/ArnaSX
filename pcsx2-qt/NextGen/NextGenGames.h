@@ -70,6 +70,12 @@ namespace NextGenGames
 	/// True when the bundled engine is ArnaSX2's own build (it has options the official build does
 	/// not know, and an unknown option stops the engine).
 	bool EngineHasArnaFixes(Platform platform);
+
+	/// True when the bundled engine knows this command-line option (its text is in the engine's
+	/// program file). An engine stops on an option it does not know, so ask before passing a newer one.
+	bool EngineSupportsOption(Platform platform, const char* option);
+	/// The same test for any program file.
+	bool FileContainsText(const QString& path, const QByteArray& text);
 	/// The folder the emulator runs in and keeps its data in. Windows: next to its exe (portable, as
 	/// shipped). Linux: ArnaSX2's data folder, because the AppImage's own folder is read-only.
 	/// For PS4 the folder holds "user", which makes shadPS4 keep everything there.

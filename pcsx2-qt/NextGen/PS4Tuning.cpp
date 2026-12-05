@@ -809,8 +809,11 @@ namespace PS4Tuning
 
 	QStringList PS5Arguments(const QString& title_id)
 	{
-		const bool arna_engine = NextGenGames::EngineHasArnaFixes(NextGenGames::Platform::PS5);
-		return PS5ArgumentsFor(title_id, HostCpuIsAmd(), IsWindowsHost(), arna_engine) + PS5SystemModuleArguments(arna_engine);
+		// Newer options go only to an engine that knows them: an engine stops on one it does not know.
+		using NextGenGames::EngineSupportsOption;
+		using NextGenGames::Platform;
+		return PS5ArgumentsFor(title_id, HostCpuIsAmd(), IsWindowsHost(), EngineSupportsOption(Platform::PS5, "--basic-gpu-features")) +
+			   PS5SystemModuleArguments(EngineSupportsOption(Platform::PS5, "--sys-modules-dir"));
 	}
 
 	const char* NextFix(const QString& title_id, bool ps5, const char* fix_option)

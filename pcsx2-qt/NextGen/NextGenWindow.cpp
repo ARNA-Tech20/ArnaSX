@@ -944,10 +944,10 @@ void NextGenWindow::ImportPS4SystemFiles(QWidget* parent)
 
 void NextGenWindow::ImportPS5SystemFiles(QWidget* parent)
 {
-	if (!NextGenGames::EngineHasArnaFixes(NextGenGames::Platform::PS5))
+	if (!NextGenGames::EngineSupportsOption(NextGenGames::Platform::PS5, "--sys-modules-dir"))
 	{
 		QMessageBox::information(parent, QStringLiteral("ArnaSX2"),
-			tr("This copy of ArnaSX2 has the official PS5 engine, which cannot use system modules. Update ArnaSX2 to get its own PS5 engine."));
+			tr("The PS5 engine in this copy of ArnaSX2 cannot use system modules yet. Update ArnaSX2 to get the newer PS5 engine."));
 		return;
 	}
 	const QString dir = QFileDialog::getExistingDirectory(parent, tr("Folder with the system modules dumped from your PS5"));

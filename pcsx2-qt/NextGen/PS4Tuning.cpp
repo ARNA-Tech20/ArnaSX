@@ -1006,6 +1006,17 @@ namespace PS4Tuning
 			if (at >= 0)
 				return {true, QStringLiteral("The game used an AMD-only CPU instruction in a way the PS5 engine cannot handle on this CPU yet."),
 					context(at, 2), QStringLiteral("In Game Settings, tick Intel CPU fix and Crash protection. If both are already on, untick Intel CPU fix and try once more; if it still stops, send a report.")};
+			// A graphics command the engine has no handler for. ArnaSX2's engine build prints the words
+			// around it ("--- Unknown graphics command ---"), which is what a fix needs.
+			at = find_last(QStringLiteral("unknown op"));
+			if (at >= 0)
+			{
+				const qsizetype dump = find_last(QStringLiteral("--- Unknown graphics command ---"));
+				return {true, QStringLiteral("The game sent a graphics command the PS5 engine does not know yet."),
+					dump >= 0 ? context(dump, 30) : context(at, 3),
+					QStringLiteral("No setting fixes this one; the PS5 engine has to learn the command. Send a report: it shows the command "
+								   "and what came before it.")};
+			}
 			at = find_last(QStringLiteral("--- Fatal Error ---"));
 			if (at >= 0)
 			{

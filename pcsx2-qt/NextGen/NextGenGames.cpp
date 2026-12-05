@@ -357,16 +357,23 @@ namespace NextGenGames
 	QStringList PS2ClassicDiscs(const QString& game_dir)
 	{
 		QStringList discs;
-		const QDir image(QDir(game_dir).filePath(QStringLiteral("image")));
-		if (!image.exists() || !QFileInfo::exists(QDir(game_dir).filePath(QStringLiteral("eboot.bin"))))
+		const QDir game(game_dir);
+		if (!game.exists(QStringLiteral("eboot.bin")))
 			return discs;
 		// A PS2 disc is never this small; anything smaller is a placeholder.
 		constexpr qint64 smallest = 8 * 1024 * 1024;
-		for (const QFileInfo& fi : image.entryInfoList({QStringLiteral("disc*.iso")}, QDir::Files, QDir::Name | QDir::IgnoreCase))
-		{
-			if (fi.size() >= smallest)
-				discs << fi.absoluteFilePath();
-		}
+		const auto add_from = [&discs](const QDir& dir) {
+			for (const QFileInfo& fi : dir.entryInfoList({QStringLiteral("*.iso")}, QDir::Files, QDir::Name | QDir::IgnoreCase))
+			{
+				if (fi.size() >= smallest)
+					discs << fi.absoluteFilePath();
+			}
+		};
+		// The game folder itself, then each folder directly inside it (image/, or one named after the
+		// PS2 game). Not deeper: the player's own data folders are large and hold no discs.
+		add_from(game);
+		for (const QFileInfo& sub : game.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name | QDir::IgnoreCase))
+			add_from(QDir(sub.absoluteFilePath()));
 		return discs;
 	}
 

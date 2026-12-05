@@ -942,6 +942,40 @@ void NextGenWindow::ImportPS4SystemFiles(QWidget* parent)
 	QMessageBox::information(parent, QStringLiteral("ArnaSX2"), summary);
 }
 
+QString NextGenWindow::PS2ClassicDiscToPlay(QWidget* parent, const QString& game_dir, const QString& title, bool* cancelled)
+{
+	*cancelled = false;
+	const QStringList discs = NextGenGames::PS2ClassicDiscs(game_dir);
+	if (discs.isEmpty())
+		return {};
+
+	// Said once for each game folder; after that the PS2 engine simply starts.
+	const std::string key = "PS2ClassicNotice_" + QString::number(qHash(QDir::cleanPath(game_dir).toLower())).toStdString();
+	if (Host::GetBaseBoolSettingValue("ArnaSX2", key.c_str(), false))
+		return discs.first();
+
+	QMessageBox box(QMessageBox::Information, QStringLiteral("ArnaSX2"),
+		tr("%1 is a PS2 game in PS4 packaging.").arg(title), QMessageBox::NoButton, parent);
+	box.setInformativeText(tr("The PS4 version is the PS2 disc inside the console maker's own PS2 player, and the PS4 engine cannot run "
+							  "that player: it stops at the controller guide screen. ArnaSX2 will play the PS2 disc from this game with "
+							  "its PS2 engine instead.\n\nSaves made this way are PS2 memory card saves."));
+	QPushButton* ps2 = box.addButton(tr("Play with PS2 Engine"), QMessageBox::AcceptRole);
+	QPushButton* ps4 = box.addButton(tr("Try PS4 Engine Anyway"), QMessageBox::ActionRole);
+	box.addButton(QMessageBox::Cancel);
+	box.setDefaultButton(ps2);
+	box.exec();
+	if (box.clickedButton() == ps4)
+		return {};
+	if (box.clickedButton() != ps2)
+	{
+		*cancelled = true;
+		return {};
+	}
+	Host::SetBaseBoolSettingValue("ArnaSX2", key.c_str(), true);
+	Host::CommitBaseSettingChanges();
+	return discs.first();
+}
+
 void NextGenWindow::ImportPS5SystemFiles(QWidget* parent)
 {
 	if (!NextGenGames::EngineSupportsOption(NextGenGames::Platform::PS5, "--sys-modules-dir"))

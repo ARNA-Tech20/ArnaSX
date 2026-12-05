@@ -17,6 +17,7 @@
 #include "Tools/SaveSyncDialog.h"
 #include "Tools/LibraryCleanupDialog.h"
 #include "Tools/ProblemReport.h"
+#include "NextGen/NextGenGames.h"
 #include "NextGen/NextGenWindow.h"
 #include "NextGen/PS4Tuning.h"
 #include "PS1/PS1Window.h"
@@ -1964,7 +1965,7 @@ void MainWindow::onGameListEntryActivated()
 	// ArnaSX2: PS4/PS5 games open in their own emulator.
 	if (entry->IsNextGen())
 	{
-		NextGenWindow::Play(this, QString::fromStdString(entry->path));
+		startNextGenEntry(*entry);
 		return;
 	}
 
@@ -2004,7 +2005,12 @@ void MainWindow::onGameListEntryContextMenuRequested(const QPoint& point)
 	{
 		QAction* play = menu.addAction(tr("Play"));
 		QtUtils::MarkActionAsDefault(play);
-		connect(play, &QAction::triggered, [this, entry]() { NextGenWindow::Play(this, QString::fromStdString(entry->path)); });
+		connect(play, &QAction::triggered, [this, entry]() { startNextGenEntry(*entry); });
+		if (entry->type == GameList::EntryType::PS4Game && !NextGenGames::PS2ClassicDiscs(QString::fromStdString(entry->path)).isEmpty())
+		{
+			connect(menu.addAction(tr("Play with PS4 Engine")), &QAction::triggered,
+				[this, entry]() { NextGenWindow::Play(this, QString::fromStdString(entry->path)); });
+		}
 		connect(menu.addAction(tr("Game Settings...")), &QAction::triggered,
 			[this, entry]() { NextGenWindow::ShowGameSettings(this, QString::fromStdString(entry->path)); });
 		menu.addSeparator();
@@ -3756,11 +3762,29 @@ QString MainWindow::getDiscDevicePath(const QString& title)
 	return ret;
 }
 
+void MainWindow::startNextGenEntry(const GameList::Entry& entry)
+{
+	const QString dir = QString::fromStdString(entry.path);
+	if (entry.type == GameList::EntryType::PS4Game)
+	{
+		bool cancelled = false;
+		const QString disc = NextGenWindow::PS2ClassicDiscToPlay(this, dir, QString::fromStdString(entry.GetTitle()), &cancelled);
+		if (cancelled)
+			return;
+		if (!disc.isEmpty())
+		{
+			doStartFile(CDVD_SourceType::Iso, disc);
+			return;
+		}
+	}
+	NextGenWindow::Play(this, dir);
+}
+
 void MainWindow::startGameListEntry(const GameList::Entry& entry, std::optional<s32> save_slot, std::optional<bool> fast_boot, bool load_backup)
 {
 	if (entry.IsNextGen())
 	{
-		NextGenWindow::Play(this, QString::fromStdString(entry.path));
+		startNextGenEntry(entry);
 		return;
 	}
 	if (entry.type == GameList::EntryType::PS1Disc)

@@ -65,6 +65,11 @@ namespace NextGenGames
 	/// The library scan skips these.
 	inline constexpr char UNPACK_FOLDER_PREFIX[] = "_arnasx2_unpacking_";
 
+	/// A "PS2 Classic" for PS4 is a PS2 game inside the console maker's own PS2 player: the game folder
+	/// holds the PS2 disc as image/disc01.iso (disc02.iso... for more discs). Returns those disc images
+	/// in order, or nothing when the folder is an ordinary PS4 game.
+	QStringList PS2ClassicDiscs(const QString& game_dir);
+
 	QString EmulatorPath(Platform platform);
 
 	/// True when the bundled engine is ArnaSX2's own build (it has options the official build does

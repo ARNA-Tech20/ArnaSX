@@ -325,6 +325,8 @@ private:
 	void populateLoadStateMenu(QMenu* menu, const QString& filename, const QString& serial, quint32 crc);
 	void populateSaveStateMenu(QMenu* menu, const QString& serial, quint32 crc);
 	void doStartFile(std::optional<CDVD_SourceType> source, const QString& path);
+	/// ArnaSX2: starts a PS4/PS5 game. A PS4 game that is a PS2 Classic plays its PS2 disc in the PS2 engine.
+	void startNextGenEntry(const GameList::Entry& entry);
 	void doDiscChange(CDVD_SourceType source, const QString& path);
 
 	Ui::MainWindow m_ui;

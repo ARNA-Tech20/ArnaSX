@@ -354,6 +354,22 @@ namespace NextGenGames
 		return note.open(QIODevice::ReadOnly) && note.read(4096).contains("ArnaSX2 fixes");
 	}
 
+	QStringList PS2ClassicDiscs(const QString& game_dir)
+	{
+		QStringList discs;
+		const QDir image(QDir(game_dir).filePath(QStringLiteral("image")));
+		if (!image.exists() || !QFileInfo::exists(QDir(game_dir).filePath(QStringLiteral("eboot.bin"))))
+			return discs;
+		// A PS2 disc is never this small; anything smaller is a placeholder.
+		constexpr qint64 smallest = 8 * 1024 * 1024;
+		for (const QFileInfo& fi : image.entryInfoList({QStringLiteral("disc*.iso")}, QDir::Files, QDir::Name | QDir::IgnoreCase))
+		{
+			if (fi.size() >= smallest)
+				discs << fi.absoluteFilePath();
+		}
+		return discs;
+	}
+
 	bool FileContainsText(const QString& path, const QByteArray& text)
 	{
 		QFile file(path);

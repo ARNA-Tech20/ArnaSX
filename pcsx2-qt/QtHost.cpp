@@ -7,6 +7,7 @@
 #include "GameList/GameListWidget.h"
 #include "LogWindow.h"
 #include "MainWindow.h"
+#include "NextGen/NextGenGames.h"
 #include "NextGen/NextGenWindow.h"
 #include "QtHost.h"
 #include "QtProgressCallback.h"
@@ -2581,7 +2582,18 @@ int main(int argc, char* argv[])
 	// engine, so they are started the same way as from the library instead of as a PS2 disc.
 	if (autoboot && NextGenWindow::IsGameFolder(QString::fromStdString(autoboot->filename)))
 	{
-		NextGenWindow::Play(g_main_window, QString::fromStdString(autoboot->filename));
+		// A PS2 Classic for PS4 is a PS2 disc in PS4 packaging: its disc plays in the PS2 engine.
+		const QStringList ps2_discs = NextGenGames::PS2ClassicDiscs(QString::fromStdString(autoboot->filename));
+		if (!ps2_discs.isEmpty())
+		{
+			autoboot->filename = ps2_discs.first().toStdString();
+			autoboot->source_type = CDVD_SourceType::Iso;
+			g_emu_thread->startVM(std::move(autoboot));
+		}
+		else
+		{
+			NextGenWindow::Play(g_main_window, QString::fromStdString(autoboot->filename));
+		}
 		autoboot.reset();
 	}
 	// Skip the update check if we're booting a game directly.

@@ -22,6 +22,12 @@ namespace NextGenWindow
 	/// Copies the player's own PS4 system files (from a folder they pick) to where shadPS4 needs them.
 	void ImportPS4SystemFiles(QWidget* parent);
 	void ImportPS5SystemFiles(QWidget* parent);
+
+	/// For a PS4 game that is a PS2 Classic: the PS2 disc ArnaSX2's PS2 engine should play instead of
+	/// handing the game to the PS4 engine. Empty for any other game, or when the user chose the PS4
+	/// engine in the notice (shown the first time for each game). `cancelled` is set when the user
+	/// backed out, and then nothing should start.
+	QString PS2ClassicDiscToPlay(QWidget* parent, const QString& game_dir, const QString& title, bool* cancelled);
 	/// Downloads the newest community game patches for PS4 games.
 	void UpdatePS4Patches(QWidget* parent);
 	/// The .pkg files found in the game folders at the last library refresh (they need unpacking).

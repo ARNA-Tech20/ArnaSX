@@ -572,6 +572,11 @@ namespace
 	QPointer<NextGenLibrary> s_window;
 } // namespace
 
+bool NextGenWindow::IsGameFolder(const QString& path)
+{
+	return !path.isEmpty() && QFileInfo(path).isDir() && ReadGameDir(path).has_value();
+}
+
 void NextGenWindow::Play(QWidget* parent, const QString& game_dir)
 {
 	const QString caption = QStringLiteral("ArnaSX2");
@@ -934,6 +939,27 @@ void NextGenWindow::ImportPS4SystemFiles(QWidget* parent)
 		return;
 	QString summary;
 	PS4Tuning::ImportSystemFiles(dir, &summary);
+	QMessageBox::information(parent, QStringLiteral("ArnaSX2"), summary);
+}
+
+void NextGenWindow::ImportPS5SystemFiles(QWidget* parent)
+{
+	if (!NextGenGames::EngineHasArnaFixes(NextGenGames::Platform::PS5))
+	{
+		QMessageBox::information(parent, QStringLiteral("ArnaSX2"),
+			tr("This copy of ArnaSX2 has the official PS5 engine, which cannot use system modules. Update ArnaSX2 to get its own PS5 engine."));
+		return;
+	}
+	const QString dir = QFileDialog::getExistingDirectory(parent, tr("Folder with the system modules dumped from your PS5"));
+	if (dir.isEmpty())
+		return;
+	QString summary;
+	QApplication::setOverrideCursor(Qt::WaitCursor);
+	const int copied = PS4Tuning::ImportPS5SystemFiles(dir, &summary);
+	QApplication::restoreOverrideCursor();
+	if (copied > 0)
+		summary += tr("\n\nThe PS5 engine uses one of these only for a system library it does not have itself, so games that already "
+					  "work are not changed. This is new and has not been tried with real games yet.");
 	QMessageBox::information(parent, QStringLiteral("ArnaSX2"), summary);
 }
 

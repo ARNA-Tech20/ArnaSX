@@ -664,6 +664,9 @@ void MainWindow::connectSignals()
 			NextGenWindow::ImportPS4SystemFiles(this);
 			m_game_list_widget->refreshHero();
 		});
+		hub->addAction(tr("Import PS5 System Files..."), this, [this]() {
+			NextGenWindow::ImportPS5SystemFiles(this);
+		});
 		hub->addAction(tr("Update PS4 Game Patches"), this, [this]() { NextGenWindow::UpdatePS4Patches(this); });
 		hub->addAction(tr("Unpack .pkg Files..."), this, [this]() { NextGenWindow::ShowPackageHelp(this); });
 		QAction* fs = hub->addAction(tr("Start PS4 and PS5 Games in Full Screen"));
@@ -2008,6 +2011,9 @@ void MainWindow::onGameListEntryContextMenuRequested(const QPoint& point)
 		connect(menu.addAction(QtUtils::GetShowInFileExplorerMessage()), &QAction::triggered,
 			[this, entry]() { QtUtils::OpenURL(this, QUrl::fromLocalFile(QString::fromStdString(entry->path))); });
 		connect(menu.addAction(tr("Set Cover Image...")), &QAction::triggered, [this, entry]() { setGameListEntryCoverImage(*entry); });
+#if !defined(__APPLE__)
+		connect(menu.addAction(tr("Create Game Shortcut...")), &QAction::triggered, [this]() { MainWindow::onCreateGameShortcutTriggered(); });
+#endif
 		connect(menu.addAction(tr("Exclude From List")), &QAction::triggered,
 			[this, entry]() { getSettingsWindow()->getGameListSettingsWidget()->addExcludedPath(entry->path); });
 		if (const time_t played = GameList::GetCachedPlayedTimeForSerial(entry->serial))
@@ -2563,7 +2569,7 @@ void MainWindow::onCreateGameShortcutTriggered()
 
 	// The cover shown in the library becomes the shortcut's icon.
 	const QString cover = QString::fromStdString(GameList::GetCoverImagePathForEntry(&entry.value()));
-	ShortcutCreationDialog dlg(this, title, path, cover);
+	ShortcutCreationDialog dlg(this, title, path, cover, entry->IsNextGen());
 	dlg.exec();
 }
 #endif

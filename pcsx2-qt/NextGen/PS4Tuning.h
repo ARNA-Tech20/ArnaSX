@@ -66,6 +66,18 @@ namespace PS4Tuning
 	/// Returns the number of files copied; @p summary explains the result for the player.
 	int ImportSystemFiles(const QString& from, QString* summary);
 
+	/// PS5: the folder ArnaSX2's PS5 engine reads system modules from (--sys-modules-dir). The engine
+	/// uses a module from it only for a library it does not implement itself.
+	QString PS5SystemModulesDir();
+	bool HasPS5SystemFiles();
+	/// Copies decrypted system modules (.sprx/.prx/.elf that start with the ELF signature) found under
+	/// `from` into PS5SystemModulesDir(). Modules that are still encrypted are counted and left out.
+	/// Returns the number copied; `summary` says what happened in a sentence.
+	int ImportPS5SystemFiles(const QString& from, QString* summary);
+	/// The engine options for the system modules folder: empty when there are none, or when the
+	/// bundled engine is not ArnaSX2's own build (the official build stops on an unknown option).
+	QStringList PS5SystemModuleArguments(bool arna_engine);
+
 	/// A per-game compatibility switch shown in Game Settings (PS4 and PS5 have different ones).
 	struct Option
 	{

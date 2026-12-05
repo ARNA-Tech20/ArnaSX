@@ -14,10 +14,14 @@ namespace NextGenWindow
 	void Show(QWidget* parent);
 	/// Starts the PS4/PS5 game in @p game_dir in its emulator (one at a time), and records its play time.
 	void Play(QWidget* parent, const QString& game_dir);
+
+	/// True when `path` is the folder of a PS4 or PS5 game (what a game shortcut passes on the command line).
+	bool IsGameFolder(const QString& path);
 	/// Performance profile (and, for PS4, patches) for the game in @p game_dir.
 	void ShowGameSettings(QWidget* parent, const QString& game_dir);
 	/// Copies the player's own PS4 system files (from a folder they pick) to where shadPS4 needs them.
 	void ImportPS4SystemFiles(QWidget* parent);
+	void ImportPS5SystemFiles(QWidget* parent);
 	/// Downloads the newest community game patches for PS4 games.
 	void UpdatePS4Patches(QWidget* parent);
 	/// The .pkg files found in the game folders at the last library refresh (they need unpacking).

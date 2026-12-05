@@ -11,7 +11,7 @@
 #include "common/StringUtil.h"
 #include "VMManager.h"
 
-ShortcutCreationDialog::ShortcutCreationDialog(QWidget* parent, const QString& title, const QString& path, const QString& cover_path)
+ShortcutCreationDialog::ShortcutCreationDialog(QWidget* parent, const QString& title, const QString& path, const QString& cover_path, bool simple)
 	: QDialog(parent)
 	, m_title(title)
 	, m_path(path)
@@ -19,6 +19,12 @@ ShortcutCreationDialog::ShortcutCreationDialog(QWidget* parent, const QString& t
 	m_ui.setupUi(this);
 	this->setWindowTitle(tr("Create Shortcut For %1").arg(title));
 	this->setWindowIcon(QtHost::GetAppIcon());
+	if (simple)
+	{
+		// Every option in this group is unticked to begin with, so a hidden group adds no arguments.
+		m_ui.launchArgsGroup->hide();
+		adjustSize();
+	}
 
 #if defined(_WIN32)
 	m_ui.shortcutStartMenu->setText(tr("Start Menu"));

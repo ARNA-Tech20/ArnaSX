@@ -457,6 +457,81 @@ namespace PS4Tuning
 		return sprx + font;
 	}
 
+	QString PS5SystemModulesDir()
+	{
+		const QString dir = NextGenGames::WorkingDirectory(NextGenGames::Platform::PS5);
+		return dir.isEmpty() ? QString() : QDir(dir).filePath(QStringLiteral("sys_modules"));
+	}
+
+	namespace
+	{
+		const QStringList PS5_MODULE_FILTERS{QStringLiteral("*.sprx"), QStringLiteral("*.prx"), QStringLiteral("*.elf")};
+
+		/// A decrypted module starts with the ELF signature. One copied straight off the console is
+		/// still encrypted and starts with something else; the engine cannot load that.
+		bool IsDecryptedModule(const QString& path)
+		{
+			QFile file(path);
+			return file.open(QIODevice::ReadOnly) && file.read(4) == QByteArray("\x7f" "ELF", 4);
+		}
+	} // namespace
+
+	bool HasPS5SystemFiles()
+	{
+		const QString dir = PS5SystemModulesDir();
+		return !dir.isEmpty() && !QDir(dir).entryList(PS5_MODULE_FILTERS, QDir::Files).isEmpty();
+	}
+
+	int ImportPS5SystemFiles(const QString& from, QString* summary)
+	{
+		const QString dest_dir = PS5SystemModulesDir();
+		if (dest_dir.isEmpty())
+		{
+			*summary = QStringLiteral("The PS5 emulator is missing, so there is nowhere to put the files.");
+			return 0;
+		}
+		QDir().mkpath(dest_dir);
+		int copied = 0, encrypted = 0, failed = 0;
+		QDirIterator it(from, PS5_MODULE_FILTERS, QDir::Files, QDirIterator::Subdirectories);
+		while (it.hasNext())
+		{
+			const QFileInfo fi(it.next());
+			// Not the folder being filled, if it sits under the one picked.
+			if (QDir::cleanPath(fi.absolutePath()).compare(QDir::cleanPath(dest_dir), Qt::CaseInsensitive) == 0)
+				continue;
+			if (!IsDecryptedModule(fi.absoluteFilePath()))
+			{
+				encrypted++;
+				continue;
+			}
+			const QString dest = QDir(dest_dir).filePath(fi.fileName());
+			QFile::remove(dest);
+			if (QFile::copy(fi.absoluteFilePath(), dest))
+				copied++;
+			else
+				failed++;
+		}
+		if (copied == 0 && encrypted == 0 && failed == 0)
+			*summary = QStringLiteral("No PS5 system modules (.sprx or .prx) were found in that folder. Pick the folder with the "
+									  "system modules dumped from your own PS5.");
+		else
+			*summary = QStringLiteral("Copied %1 system modules.%2%3")
+						   .arg(copied)
+						   .arg(encrypted ? QStringLiteral(" Left out because still encrypted: %1 (the PS5 engine needs "
+														   "decrypted modules).")
+												.arg(encrypted) :
+											QString())
+						   .arg(failed ? QStringLiteral(" %1 files could not be copied.").arg(failed) : QString());
+		return copied;
+	}
+
+	QStringList PS5SystemModuleArguments(bool arna_engine)
+	{
+		if (!arna_engine || !HasPS5SystemFiles())
+			return {};
+		return {QStringLiteral("--sys-modules-dir"), QDir::toNativeSeparators(PS5SystemModulesDir())};
+	}
+
 	namespace
 	{
 		/// PCSX2 pad binding -> shadPS4 output names (one binding can feed two outputs for sticks).
@@ -734,7 +809,8 @@ namespace PS4Tuning
 
 	QStringList PS5Arguments(const QString& title_id)
 	{
-		return PS5ArgumentsFor(title_id, HostCpuIsAmd(), IsWindowsHost(), NextGenGames::EngineHasArnaFixes(NextGenGames::Platform::PS5));
+		const bool arna_engine = NextGenGames::EngineHasArnaFixes(NextGenGames::Platform::PS5);
+		return PS5ArgumentsFor(title_id, HostCpuIsAmd(), IsWindowsHost(), arna_engine) + PS5SystemModuleArguments(arna_engine);
 	}
 
 	const char* NextFix(const QString& title_id, bool ps5, const char* fix_option)

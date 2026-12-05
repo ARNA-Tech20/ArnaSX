@@ -7,6 +7,7 @@
 #include "GameList/GameListWidget.h"
 #include "LogWindow.h"
 #include "MainWindow.h"
+#include "NextGen/NextGenWindow.h"
 #include "QtHost.h"
 #include "QtProgressCallback.h"
 #include "QtUtils.h"
@@ -2576,8 +2577,15 @@ int main(int argc, char* argv[])
 		g_main_window->openDebugger();
 	}
 
+	// ArnaSX2: a shortcut to a PS4/PS5 game passes the game's folder. Those games run in their own
+	// engine, so they are started the same way as from the library instead of as a PS2 disc.
+	if (autoboot && NextGenWindow::IsGameFolder(QString::fromStdString(autoboot->filename)))
+	{
+		NextGenWindow::Play(g_main_window, QString::fromStdString(autoboot->filename));
+		autoboot.reset();
+	}
 	// Skip the update check if we're booting a game directly.
-	if (autoboot)
+	else if (autoboot)
 		g_emu_thread->startVM(std::move(autoboot));
 	else if (!s_nogui_mode)
 		g_main_window->startupUpdateCheck();

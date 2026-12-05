@@ -12,7 +12,9 @@ class ShortcutCreationDialog final : public QDialog
 
 public:
 	/// `cover_path`: the game's cover picture, used as the shortcut's icon unless the user picks another.
-	ShortcutCreationDialog(QWidget* parent, const QString& title, const QString& path, const QString& cover_path = {});
+	/// `simple`: for games that run in another engine (PS4/PS5). The PS2 launch options do not apply to
+	/// them and are hidden; the shortcut only starts the game.
+	ShortcutCreationDialog(QWidget* parent, const QString& title, const QString& path, const QString& cover_path = {}, bool simple = false);
 	~ShortcutCreationDialog() = default;
 
 protected:

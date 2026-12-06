@@ -1062,6 +1062,18 @@ namespace PS4Tuning
 				return {true, QStringLiteral("The PS4 engine stopped on an error."), text,
 					QStringLiteral("Try Fix Glitches in Game Settings, and untick game patches made for another game version. If it still stops, send a report.")};
 			}
+			// ArnaSX2's PS4 engine writes what every part of the game was waiting for when new frames stop
+			// coming. Only a report at the end of the log counts: the game was still frozen when it was closed.
+			const qsizetype end = find_last(QStringLiteral("--- End of freeze report"));
+			if (end >= 0 && lines.size() - end <= 60)
+			{
+				qsizetype at = end;
+				while (at > 0 && !lines[at].contains(QStringLiteral("--- Freeze report")))
+					at--;
+				return {true, QStringLiteral("The game froze: it stopped drawing new frames."), context(at, 14),
+					QStringLiteral("No setting is known to fix a freeze. Send a report: the log now lists what each part of the game "
+								   "was waiting for, which is what a fix needs.")};
+			}
 		}
 		Q_UNUSED(engine);
 		return d;

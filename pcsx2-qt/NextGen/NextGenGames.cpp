@@ -365,8 +365,10 @@ namespace NextGenGames
 		const auto add_from = [&discs](const QDir& dir) {
 			for (const QFileInfo& fi : dir.entryInfoList({QStringLiteral("*.iso")}, QDir::Files, QDir::Name | QDir::IgnoreCase))
 			{
+				// Native separators: the PS2 engine opens files through a "\\?\" path on Windows, where a
+				// forward slash is not a separator, so "C:/Games/x.iso" would be reported as missing.
 				if (fi.size() >= smallest)
-					discs << fi.absoluteFilePath();
+					discs << QDir::toNativeSeparators(fi.absoluteFilePath());
 			}
 		};
 		// The game folder itself, then each folder directly inside it (image/, or one named after the

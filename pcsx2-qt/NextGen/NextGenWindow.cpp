@@ -618,7 +618,7 @@ void NextGenWindow::Play(QWidget* parent, const QString& game_dir)
 			QApplication::restoreOverrideCursor();
 		}
 		QString error;
-		if (!PS4Tuning::PrepareLaunch(g.title_id, g.app_version, &error))
+		if (!PS4Tuning::PrepareLaunch(g.title_id, g.app_version, &error, !NextGenGames::PS2ClassicDiscs(g.dir).isEmpty()))
 			QMessageBox::warning(parent, caption, tr("Starting without ArnaSX2's tuning: %1").arg(error));
 	}
 	if (VMManager::HasValidVM())

@@ -632,7 +632,7 @@ namespace PS4Tuning
 		}
 	} // namespace
 
-	QString ShadPS4InputConfig()
+	QString ShadPS4InputConfig(bool ps2_classic)
 	{
 		QStringList kb, pad;
 		for (const PadOutput& out : PAD_OUTPUTS)
@@ -647,7 +647,11 @@ namespace PS4Tuning
 					continue;
 				const QString source = binding.left(slash);
 				const QString input = binding.mid(slash + 1);
-				const QString target = QString::fromLatin1(out.shad);
+				QString target = QString::fromLatin1(out.shad);
+				if (ps2_classic && std::strcmp(out.pcsx2, "Select") == 0)
+					target = QStringLiteral("touchpad_left");
+				else if (ps2_classic && std::strcmp(out.pcsx2, "Start") == 0)
+					target = QStringLiteral("touchpad_right");
 				if (source == QLatin1String("Keyboard"))
 				{
 					const QString key = KeyboardName(input);
@@ -690,10 +694,21 @@ namespace PS4Tuning
 				 "l1", "l2", "l3", "r1", "r2", "r3", "axis_left_x", "axis_left_y", "axis_right_x", "axis_right_y"})
 		{
 			const QString out = QString::fromLatin1(standard);
+			// For a PS2 Classic the Start button is the PS2's START (touchpad right), not OPTIONS: one
+			// button doing both would open the player's menu on every press.
+			if (ps2_classic && out == QLatin1String("options"))
+				continue;
 			if (!has(out))
 				pad << QStringLiteral("%1 = %1").arg(out);
 		}
-		if (!has(QStringLiteral("touchpad_center")))
+		if (ps2_classic)
+		{
+			if (!has(QStringLiteral("touchpad_left")))
+				pad << QStringLiteral("touchpad_left = back");
+			if (!has(QStringLiteral("touchpad_right")))
+				pad << QStringLiteral("touchpad_right = options");
+		}
+		else if (!has(QStringLiteral("touchpad_center")))
 			pad << QStringLiteral("touchpad_center = back");
 		const float dz = std::clamp(Host::GetBaseFloatSettingValue("Pad1", "Deadzone", 0.0f), 0.0f, 0.9f);
 		const int dz_value = std::clamp(static_cast<int>(dz * 127.0f), 1, 127);
@@ -1052,7 +1067,7 @@ namespace PS4Tuning
 		return d;
 	}
 
-	bool PrepareLaunch(const QString& title_id, const QString& app_version, QString* error)
+	bool PrepareLaunch(const QString& title_id, const QString& app_version, QString* error, bool ps2_classic)
 	{
 		const QString user = UserDir();
 		if (user.isEmpty())
@@ -1083,7 +1098,7 @@ namespace PS4Tuning
 			if (!ours && existing.open(QIODevice::ReadOnly))
 				ours = existing.readLine().startsWith("# ArnaSX2:");
 			if (ours)
-				WriteFile(input, ShadPS4InputConfig().toUtf8());
+				WriteFile(input, ShadPS4InputConfig(ps2_classic).toUtf8());
 			MergeJson(QDir(user).filePath(QStringLiteral("config.json")),
 				{{QStringLiteral("Input"), QJsonObject{{QStringLiteral("use_unified_input_config"), true}}}});
 		}

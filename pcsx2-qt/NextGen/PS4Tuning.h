@@ -111,7 +111,10 @@ namespace PS4Tuning
 
 	/// shadPS4's input_config/default.ini built from ArnaSX2's controller 1 setup (keyboard keys,
 	/// controller buttons, stick deadzone). Exposed for tests.
-	QString ShadPS4InputConfig();
+	/// `ps2_classic`: the game is a PS2 Classic. Its PS2 player reads the touchpad's left half as the
+	/// PS2 SELECT button and the right half as START, so Select and Start go there instead of to
+	/// the touchpad centre and OPTIONS.
+	QString ShadPS4InputConfig(bool ps2_classic = false);
 
 	/// KytyPS5 has no settings files; ArnaSX2's choices go on its command line instead:
 	/// full screen, shader cache, no splash/notice screens, plus the game's profile.
@@ -125,5 +128,5 @@ namespace PS4Tuning
 
 	/// Writes config.json, the game's profile and its patch set. Call right before starting a PS4 game.
 	/// Returns false (with @p error) only when the user folder can't be written.
-	bool PrepareLaunch(const QString& title_id, const QString& app_version, QString* error);
+	bool PrepareLaunch(const QString& title_id, const QString& app_version, QString* error, bool ps2_classic = false);
 } // namespace PS4Tuning

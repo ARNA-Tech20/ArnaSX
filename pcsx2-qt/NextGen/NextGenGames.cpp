@@ -14,6 +14,7 @@
 #include <QtCore/QFile>
 #include <QtCore/QFileInfo>
 #include <QtCore/QRegularExpression>
+#include <QtCore/QSaveFile>
 #include <QtCore/QStandardPaths>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
@@ -311,9 +312,11 @@ namespace NextGenGames
 						QFile::remove(to); // the game has no such picture (any more)
 						return;
 					}
-					QFile out(to);
-					if (out.open(QIODevice::WriteOnly | QIODevice::Truncate))
-						out.write(data);
+					// Written under another name and renamed when complete: the library draws covers on
+					// another thread and must never see half a picture.
+					QSaveFile out(to);
+					if (out.open(QIODevice::WriteOnly) && out.write(data) == data.size())
+						out.commit();
 				};
 				save(icon_path, info.icon);
 				save(pic_path, info.backdrop);

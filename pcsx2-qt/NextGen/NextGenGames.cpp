@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0+
 
 #include "NextGenGames.h"
+#include "GameFiles.h"
 
 #include "pcsx2/Config.h"
 #include "pcsx2/Host.h"
@@ -13,16 +14,68 @@
 #include <QtCore/QFile>
 #include <QtCore/QFileInfo>
 #include <QtCore/QRegularExpression>
+#include <QtCore/QStandardPaths>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
 #include <QtCore/QtEndian>
 
 #include <functional>
+#include <mutex>
 #include <set>
 
 namespace NextGenGames
 {
 	static void ForEachSfoString(const QByteArray& data, const std::function<void(const QByteArray&, const QString&)>& fn);
+
+	QString ConsoleName(Platform platform)
+	{
+		switch (platform)
+		{
+			case Platform::PS3:
+				return QStringLiteral("PS3");
+			case Platform::PS4:
+				return QStringLiteral("PS4");
+			case Platform::PS5:
+				return QStringLiteral("PS5");
+			case Platform::PSP:
+			default:
+				return QStringLiteral("PSP");
+		}
+	}
+
+	QString EngineName(Platform platform)
+	{
+		// The engines are other projects' work, bundled under their own licences: their names stay.
+		switch (platform)
+		{
+			case Platform::PS3:
+				return QStringLiteral("PS3 engine (RPCS3)");
+			case Platform::PS4:
+				return QStringLiteral("PS4 engine (shadPS4)");
+			case Platform::PS5:
+				return QStringLiteral("PS5 engine (KytyPS5)");
+			case Platform::PSP:
+			default:
+				return QStringLiteral("PSP engine (PPSSPP)");
+		}
+	}
+
+	/// The folder next to ArnaSX2 that holds a console's engine.
+	static QString EngineFolder(Platform platform)
+	{
+		switch (platform)
+		{
+			case Platform::PS3:
+				return QStringLiteral("ps3");
+			case Platform::PS4:
+				return QStringLiteral("ps4");
+			case Platform::PS5:
+				return QStringLiteral("ps5");
+			case Platform::PSP:
+			default:
+				return QStringLiteral("psp");
+		}
+	}
 
 	std::optional<std::pair<QString, QString>> ParseParamSfo(const QByteArray& data)
 	{
@@ -102,11 +155,46 @@ namespace NextGenGames
 		return f.open(QIODevice::ReadOnly) ? f.read(4 * 1024 * 1024) : QByteArray();
 	}
 
+	/// A PS3 game folder: a disc copy keeps everything under PS3_GAME, an installed game has the same
+	/// files at the top of its folder.
+	static std::optional<Game> ReadPS3Dir(const QDir& d)
+	{
+		for (const char* base : {"PS3_GAME/", ""})
+		{
+			const QString sfo_path = d.filePath(QLatin1String(base) + QStringLiteral("PARAM.SFO"));
+			if (!QFileInfo::exists(sfo_path) || !d.exists(QLatin1String(base) + QStringLiteral("USRDIR/EBOOT.BIN")))
+				continue;
+			const QByteArray sfo = ReadAll(sfo_path);
+			const QString id = SfoString(sfo, "TITLE_ID").trimmed().toUpper();
+			// "GD" is the data of an update or add-on that belongs to a game elsewhere; "SD" a save.
+			// Neither starts on its own.
+			const QString category = SfoString(sfo, "CATEGORY").trimmed().toUpper();
+			if (id.isEmpty() || category == QLatin1String("GD") || category == QLatin1String("SD"))
+				return std::nullopt;
+			Game g;
+			g.platform = Platform::PS3;
+			g.title_id = id;
+			g.title = SfoString(sfo, "TITLE").simplified();
+			if (g.title.isEmpty())
+				g.title = id;
+			g.app_version = SfoString(sfo, "APP_VER");
+			g.dir = QDir::toNativeSeparators(d.absolutePath());
+			const QString icon = d.filePath(QLatin1String(base) + QStringLiteral("ICON0.PNG"));
+			if (QFileInfo::exists(icon))
+				g.icon = icon;
+			const QString pic = d.filePath(QLatin1String(base) + QStringLiteral("PIC1.PNG"));
+			if (QFileInfo::exists(pic))
+				g.backdrop = pic;
+			return g;
+		}
+		return std::nullopt;
+	}
+
 	std::optional<Game> ReadGameDir(const QString& dir)
 	{
 		const QDir d(dir);
 		if (!d.exists(QStringLiteral("eboot.bin")))
-			return std::nullopt;
+			return ReadPS3Dir(d);
 		Game g;
 		if (d.exists(QStringLiteral("sce_sys/param.json")))
 		{
@@ -155,6 +243,104 @@ namespace NextGenGames
 		return g;
 	}
 
+	/// FNV-1a, 64 bits: the same answer on every system and in every version, unlike qHash.
+	static quint64 Fnv64(const QByteArray& bytes)
+	{
+		quint64 h = 14695981039346656037ull;
+		for (const char c : bytes)
+		{
+			h ^= static_cast<uchar>(c);
+			h *= 1099511628211ull;
+		}
+		return h;
+	}
+
+	QString ArtCachePath(const QString& game_path, const char* which)
+	{
+		// Named after the path as the library stores it (native separators, UTF-8). The same sum is
+		// made in GameList::GetCoverImagePathForEntry.
+		const quint64 h = Fnv64(QDir::toNativeSeparators(game_path).toUtf8());
+		const QDir cache(QString::fromStdString(EmuFolders::Cache));
+		return cache.filePath(QStringLiteral("arnasx2-art/%1-%2.png").arg(static_cast<qulonglong>(h), 16, 16, QLatin1Char('0')).arg(QLatin1String(which)));
+	}
+
+	std::optional<Game> ReadGameFile(const QString& file)
+	{
+		if (!GameFiles::HasKnownSuffix(file))
+			return std::nullopt;
+		const QFileInfo fi(file);
+		if (!fi.isFile() || fi.size() < 40)
+			return std::nullopt;
+		const QString path = QDir::toNativeSeparators(fi.absoluteFilePath());
+
+		// The library is scanned again and again; a file is only opened again when it has changed.
+		// Most .iso files in a library are PS2 discs, and "not ours" is remembered just the same.
+		static std::mutex lock;
+		static QHash<QString, std::optional<Game>> known;
+		const QString key = QStringLiteral("%1|%2|%3").arg(path).arg(fi.size()).arg(fi.lastModified().toMSecsSinceEpoch());
+		{
+			std::lock_guard guard(lock);
+			if (const auto it = known.constFind(key); it != known.constEnd())
+				return it.value();
+		}
+
+		std::optional<Game> result;
+		const QString icon_path = ArtCachePath(path, "icon0");
+		const QString pic_path = ArtCachePath(path, "pic1");
+		// Pictures are copied out once, and again when the game file is newer than the copy.
+		const QFileInfo icon_info(icon_path);
+		const bool want_art = !icon_info.exists() || icon_info.lastModified() < fi.lastModified();
+		const GameFiles::Info info = GameFiles::Read(path, want_art);
+		if (info.kind != GameFiles::Kind::None)
+		{
+			Game g;
+			g.platform = info.kind == GameFiles::Kind::PSP ? Platform::PSP : Platform::PS3;
+			g.is_file = true;
+			g.dir = path;
+			g.title = info.title.isEmpty() ? fi.completeBaseName() : info.title;
+			// Play time and per-game settings are kept under the ID; a file that does not give one gets
+			// a stand-in made from its name, so two such files do not share theirs.
+			g.title_id = !info.title_id.isEmpty() ? info.title_id :
+													QStringLiteral("%1-%2").arg(ConsoleName(g.platform)).arg(static_cast<qulonglong>(Fnv64(fi.fileName().toLower().toUtf8()) & 0xFFFFFFFFull), 8, 16, QLatin1Char('0')).toUpper();
+			if (want_art)
+			{
+				QDir().mkpath(QFileInfo(icon_path).absolutePath());
+				const auto save = [](const QString& to, const QByteArray& data) {
+					if (data.isEmpty())
+					{
+						QFile::remove(to); // the game has no such picture (any more)
+						return;
+					}
+					QFile out(to);
+					if (out.open(QIODevice::WriteOnly | QIODevice::Truncate))
+						out.write(data);
+				};
+				save(icon_path, info.icon);
+				save(pic_path, info.backdrop);
+			}
+			if (QFileInfo::exists(icon_path))
+				g.icon = icon_path;
+			if (QFileInfo::exists(pic_path))
+				g.backdrop = pic_path;
+			result = std::move(g);
+		}
+		std::lock_guard guard(lock);
+		known.insert(key, result);
+		return result;
+	}
+
+	std::optional<Game> ReadGame(const QString& path)
+	{
+		if (path.isEmpty())
+			return std::nullopt;
+		const QFileInfo fi(path);
+		if (fi.isDir())
+			return ReadGameDir(path);
+		if (fi.isFile())
+			return ReadGameFile(path);
+		return std::nullopt;
+	}
+
 	std::vector<Game> Scan(const QStringList& roots)
 	{
 		std::vector<Game> games;
@@ -180,6 +366,15 @@ namespace NextGenGames
 						if (seen.insert(QDir(dir).absolutePath().toLower()).second)
 							games.push_back(*g);
 						continue; // do not look inside a game
+					}
+					// PSP games and PS3 disc images are single files.
+					for (const QFileInfo& fi : QDir(dir).entryInfoList({QStringLiteral("*.iso"), QStringLiteral("*.cso"), QStringLiteral("*.pbp")}, QDir::Files))
+					{
+						if (auto g = ReadGameFile(fi.absoluteFilePath()))
+						{
+							if (seen.insert(fi.absoluteFilePath().toLower()).second)
+								games.push_back(*g);
+						}
 					}
 					for (const QFileInfo& sub : QDir(dir).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot))
 						next << sub.absoluteFilePath();
@@ -323,25 +518,70 @@ namespace NextGenGames
 
 	QString EmulatorPath(Platform platform)
 	{
-		const QDir dir(QDir(QString::fromStdString(EmuFolders::AppRoot)).filePath(platform == Platform::PS4 ? QStringLiteral("ps4") : QStringLiteral("ps5")));
-		// The exact name has changed between releases, so look for it.
-		const QStringList wanted = platform == Platform::PS4 ? QStringList{QStringLiteral("shadps4")} : QStringList{QStringLiteral("kyty_emulator"), QStringLiteral("kytyps5"), QStringLiteral("kyty")};
-		QDirIterator it(dir.absolutePath(), {QStringLiteral("*.exe"), QStringLiteral("*")}, QDir::Files | QDir::Executable, QDirIterator::Subdirectories);
-		QString best;
-		while (it.hasNext())
+		const QDir dir(QDir(QString::fromStdString(EmuFolders::AppRoot)).filePath(EngineFolder(platform)));
+		// The exact name has changed between releases, so look for it. The last name also matches as the
+		// start of a longer one (a Linux AppImage carries its version in its name).
+		QStringList wanted;
+		switch (platform)
 		{
-			const QFileInfo fi(it.next());
-			const QString base = fi.completeBaseName().toLower();
-			if (base.contains(QStringLiteral("updater")) || base.contains(QStringLiteral("launcher")))
-				continue;
-			for (int rank = 0; rank < wanted.size(); rank++)
+			case Platform::PS3:
+				wanted = QStringList{QStringLiteral("rpcs3")};
+				break;
+			case Platform::PS4:
+				wanted = QStringList{QStringLiteral("shadps4")};
+				break;
+			case Platform::PS5:
+				wanted = QStringList{QStringLiteral("kyty_emulator"), QStringLiteral("kytyps5"), QStringLiteral("kyty")};
+				break;
+			case Platform::PSP:
+				wanted = QStringList{QStringLiteral("ppssppwindows64"), QStringLiteral("ppsspp")};
+				break;
+		}
+		// Remembered for as long as the file is still there. Looking for it means listing the engine's
+		// folder, and on Windows that folder also holds the engine's own data (installed games, shader
+		// and program caches), which can be tens of thousands of files.
+		static std::mutex lock;
+		static QHash<int, QString> known;
+		{
+			std::lock_guard guard(lock);
+			const auto it = known.constFind(static_cast<int>(platform));
+			if (it != known.constEnd() && QFileInfo(it.value()).isFile())
+				return it.value();
+		}
+		const auto find = [&](QDirIterator::IteratorFlags flags) {
+			QDirIterator it(dir.absolutePath(), {QStringLiteral("*.exe"), QStringLiteral("*")}, QDir::Files | QDir::Executable, flags);
+			QString best;
+			int best_score = -1;
+			while (it.hasNext())
 			{
-				if (base == wanted[rank] || (rank == wanted.size() - 1 && base.startsWith(wanted[rank])))
+				const QFileInfo fi(it.next());
+				const QString base = fi.completeBaseName().toLower();
+				if (base.contains(QStringLiteral("updater")) || base.contains(QStringLiteral("launcher")))
+					continue;
+				for (int rank = 0; rank < wanted.size(); rank++)
 				{
-					if (best.isEmpty() || rank == 0)
+					// An earlier name in the list beats a later one, and the exact name beats a longer one.
+					const bool exact = base == wanted[rank];
+					if (!exact && !(rank == wanted.size() - 1 && base.startsWith(wanted[rank])))
+						continue;
+					const int score = rank * 2 + (exact ? 0 : 1);
+					if (best_score < 0 || score < best_score)
+					{
 						best = fi.absoluteFilePath();
+						best_score = score;
+					}
 				}
 			}
+			return best;
+		};
+		// Every bundled engine has its program at the top of its folder; deeper is only a fallback.
+		QString best = find(QDirIterator::NoIteratorFlags);
+		if (best.isEmpty())
+			best = find(QDirIterator::Subdirectories);
+		if (!best.isEmpty())
+		{
+			std::lock_guard guard(lock);
+			known.insert(static_cast<int>(platform), best);
 		}
 		return best;
 	}
@@ -349,8 +589,7 @@ namespace NextGenGames
 	bool EngineHasArnaFixes(Platform platform)
 	{
 		// Written by the build when it bundles the engine; names which build it took.
-		QFile note(QDir(QDir(QString::fromStdString(EmuFolders::AppRoot)).filePath(platform == Platform::PS4 ? QStringLiteral("ps4") : QStringLiteral("ps5")))
-					   .filePath(QStringLiteral("ArnaSX2-bundled-license.txt")));
+		QFile note(QDir(QDir(QString::fromStdString(EmuFolders::AppRoot)).filePath(EngineFolder(platform))).filePath(QStringLiteral("ArnaSX2-bundled-license.txt")));
 		return note.open(QIODevice::ReadOnly) && note.read(4096).contains("ArnaSX2 fixes");
 	}
 
@@ -421,7 +660,7 @@ namespace NextGenGames
 			return {};
 		dir = QFileInfo(exe).absolutePath();
 #else
-		dir = QDir(QString::fromStdString(EmuFolders::DataRoot)).filePath(platform == Platform::PS4 ? QStringLiteral("ps4") : QStringLiteral("ps5"));
+		dir = QDir(QString::fromStdString(EmuFolders::DataRoot)).filePath(EngineFolder(platform));
 #endif
 		if (platform == Platform::PS4)
 			QDir().mkpath(QDir(dir).filePath(QStringLiteral("user")));
@@ -430,10 +669,57 @@ namespace NextGenGames
 		return dir;
 	}
 
-	QStringList LaunchArguments(const Game& game)
+	bool PS3FirmwareInstalled()
 	{
-		if (game.platform == Platform::PS4)
-			return {QStringLiteral("-g"), game.dir};
-		return {QStringLiteral("--game"), game.dir};
+		// The PS3 engine keeps the installed system software under dev_flash in its data folder:
+		// next to the program on Windows, in the user's configuration folder elsewhere.
+		QStringList data_dirs;
+#ifdef _WIN32
+		const QString exe = EmulatorPath(Platform::PS3);
+		if (!exe.isEmpty())
+		{
+			const QDir exe_dir(QFileInfo(exe).absolutePath());
+			data_dirs << exe_dir.filePath(QStringLiteral("portable")) << exe_dir.absolutePath();
+		}
+#else
+		data_dirs << QDir(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)).filePath(QStringLiteral("rpcs3"));
+#endif
+		for (const QString& dir : data_dirs)
+		{
+			if (QFileInfo::exists(QDir(dir).filePath(QStringLiteral("dev_flash/sys/external/liblv2.sprx"))))
+				return true;
+		}
+		return false;
+	}
+
+	QStringList LaunchArguments(const Game& game, bool full_screen, const QString& engine_log)
+	{
+		QStringList args;
+		switch (game.platform)
+		{
+			case Platform::PS4:
+				return {QStringLiteral("-g"), game.dir};
+			case Platform::PS3:
+				// No library window of the engine's own: the game opens straight away, and closing its
+				// window ends the engine.
+				args << QStringLiteral("--no-gui");
+				if (full_screen)
+					args << QStringLiteral("--fullscreen");
+				args << game.dir;
+				return args;
+			case Platform::PSP:
+				if (full_screen)
+					args << QStringLiteral("--fullscreen");
+				// "Exit" in the engine's pause menu (Esc) closes the engine and returns to ArnaSX2,
+				// instead of leaving the player in the engine's own game list.
+				args << QStringLiteral("--pause-menu-exit");
+				if (!engine_log.isEmpty())
+					args << QStringLiteral("--log=") + QDir::toNativeSeparators(engine_log);
+				args << game.dir;
+				return args;
+			case Platform::PS5:
+			default:
+				return {QStringLiteral("--game"), game.dir};
+		}
 	}
 } // namespace NextGenGames

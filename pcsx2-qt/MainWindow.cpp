@@ -657,7 +657,7 @@ void MainWindow::connectSignals()
 	connect(m_ui.actionNextGen, &QAction::triggered, this, [this]() { NextGenWindow::Show(this); });
 	// ArnaSX2 PS Hub: what PS4/PS5 need, in the main menu bar instead of a separate window.
 	{
-		QMenu* hub = new QMenu(tr("PS&4 && PS5"), this);
+		QMenu* hub = new QMenu(tr("PS H&ub"), this);
 		menuBar()->insertMenu(m_ui.menuHelp->menuAction(), hub);
 		hub->addAction(tr("Add Games Folder..."), this, [this]() { getSettingsWindow()->getGameListSettingsWidget()->addSearchDirectory(this); });
 		hub->addSeparator();
@@ -670,7 +670,15 @@ void MainWindow::connectSignals()
 		});
 		hub->addAction(tr("Update PS4 Game Patches"), this, [this]() { NextGenWindow::UpdatePS4Patches(this); });
 		hub->addAction(tr("Unpack .pkg Files..."), this, [this]() { NextGenWindow::ShowPackageHelp(this); });
-		QAction* fs = hub->addAction(tr("Start PS4 and PS5 Games in Full Screen"));
+		hub->addSeparator();
+		hub->addAction(tr("Install PS3 System Software..."), this, [this]() {
+			NextGenWindow::InstallPS3Firmware(this);
+			m_game_list_widget->refreshHero();
+		});
+		hub->addAction(tr("Open PS3 Engine (settings, controllers)"), this, [this]() { NextGenWindow::OpenPS3Engine(this); });
+		hub->addAction(tr("Open PSP Engine (settings, controllers)"), this, [this]() { NextGenWindow::OpenPSPEngine(this); });
+		hub->addSeparator();
+		QAction* fs = hub->addAction(tr("Start PS3, PS4, PS5 and PSP Games in Full Screen"));
 		fs->setCheckable(true);
 		fs->setChecked(PS4Tuning::FullScreen());
 		connect(fs, &QAction::toggled, this, [](bool on) { PS4Tuning::SetFullScreen(on); });
@@ -679,6 +687,7 @@ void MainWindow::connectSignals()
 		hub->addAction(tr("Open Last PS5 Run Log"), this, [this]() { QtUtils::OpenURL(this, QUrl::fromLocalFile(PS4Tuning::RunLogPath(true))); });
 		hub->addSeparator();
 		hub->addAction(m_ui.actionNextGen);
+		hub->addAction(tr("Engines and Credits..."), this, [this]() { NextGenWindow::ShowEngines(this); });
 	}
 	connect(m_ui.actionReportProblem, &QAction::triggered, this, [this]() { ProblemReport::Show(this); });
 	connect(m_ui.actionLibraryCleanup, &QAction::triggered, this, [this]() {
@@ -2014,8 +2023,14 @@ void MainWindow::onGameListEntryContextMenuRequested(const QPoint& point)
 		connect(menu.addAction(tr("Game Settings...")), &QAction::triggered,
 			[this, entry]() { NextGenWindow::ShowGameSettings(this, QString::fromStdString(entry->path)); });
 		menu.addSeparator();
-		connect(menu.addAction(QtUtils::GetShowInFileExplorerMessage()), &QAction::triggered,
-			[this, entry]() { QtUtils::OpenURL(this, QUrl::fromLocalFile(QString::fromStdString(entry->path))); });
+		connect(menu.addAction(QtUtils::GetShowInFileExplorerMessage()), &QAction::triggered, [this, entry]() {
+			// A game folder is opened; a game that is one file (PSP, PS3 disc image) is shown in its folder.
+			const QFileInfo fi(QString::fromStdString(entry->path));
+			if (fi.isDir())
+				QtUtils::OpenURL(this, QUrl::fromLocalFile(fi.absoluteFilePath()));
+			else
+				QtUtils::ShowInFileExplorer(this, fi);
+		});
 		connect(menu.addAction(tr("Set Cover Image...")), &QAction::triggered, [this, entry]() { setGameListEntryCoverImage(*entry); });
 #if !defined(__APPLE__)
 		connect(menu.addAction(tr("Create Game Shortcut...")), &QAction::triggered, [this]() { MainWindow::onCreateGameShortcutTriggered(); });
@@ -2025,7 +2040,7 @@ void MainWindow::onGameListEntryContextMenuRequested(const QPoint& point)
 		if (const time_t played = GameList::GetCachedPlayedTimeForSerial(entry->serial))
 			connect(menu.addAction(tr("Reset Play Time")), &QAction::triggered, [this, entry, played]() { clearGameListEntryPlayTime(*entry, played); });
 		menu.addSeparator();
-		connect(menu.addAction(tr("PS4 && PS5 Games...")), &QAction::triggered, [this]() { NextGenWindow::Show(this); });
+		connect(menu.addAction(tr("PS Hub Window...")), &QAction::triggered, [this]() { NextGenWindow::Show(this); });
 		menu.exec(point);
 		return;
 	}
@@ -4184,6 +4199,13 @@ void MainWindow::updateGameGridActions(const bool show_game_grid, const bool sho
 
 void MainWindow::doStartFile(std::optional<CDVD_SourceType> source, const QString& path)
 {
+	// ArnaSX2: a PSP game or a PS3 disc image (picked with Start File, or dropped on the window) runs in
+	// its own engine. Telling costs one small read of the file; a PS2 or PS1 disc carries on below.
+	if ((!source.has_value() || source.value() == CDVD_SourceType::Iso) && NextGenWindow::IsGameFolder(path))
+	{
+		NextGenWindow::Play(this, path);
+		return;
+	}
 	if (PS1Window::IsOpen())
 	{
 		PS1Window::BringToFront();

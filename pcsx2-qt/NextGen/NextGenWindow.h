@@ -8,15 +8,25 @@
 class QString;
 class QWidget;
 
-/// ArnaSX2: the PS4 & PS5 library window (Tools > PS4 && PS5 Games, or Ctrl+4).
+/// ArnaSX2: the PS Hub window for the consoles that run in a bundled engine (PS3, PS4, PS5, PSP),
+/// and everything the main library needs to start and set up their games.
 namespace NextGenWindow
 {
 	void Show(QWidget* parent);
-	/// Starts the PS4/PS5 game in @p game_dir in its emulator (one at a time), and records its play time.
+	/// Starts the game at @p game_dir (a game folder, or a PSP / PS3 game file) in its engine, one at a
+	/// time, and records its play time.
 	void Play(QWidget* parent, const QString& game_dir);
 
-	/// True when `path` is the folder of a PS4 or PS5 game (what a game shortcut passes on the command line).
+	/// True when `path` is a PS3, PS4, PS5 or PSP game: a game folder or a game file (what a game
+	/// shortcut passes on the command line).
 	bool IsGameFolder(const QString& path);
+	/// PS3: asks for the console's system software file (PS3UPDAT.PUP) and has the PS3 engine install it.
+	void InstallPS3Firmware(QWidget* parent);
+	/// Opens an engine's own window: its settings, controllers and saves.
+	void OpenPS3Engine(QWidget* parent);
+	void OpenPSPEngine(QWidget* parent);
+	/// Says which engine runs each console in this copy of ArnaSX2, the project it comes from and its licence.
+	void ShowEngines(QWidget* parent);
 	/// Performance profile (and, for PS4, patches) for the game in @p game_dir.
 	void ShowGameSettings(QWidget* parent, const QString& game_dir);
 	/// Copies the player's own PS4 system files (from a folder they pick) to where shadPS4 needs them.

@@ -30,6 +30,8 @@ namespace GameList
 		ELF,
 		PS4Game, // ArnaSX2: a PS4 game folder, run by the bundled shadPS4 (never booted by the PS2 core)
 		PS5Game, // ArnaSX2: a PS5 game folder, run by the bundled KytyPS5 (experimental)
+		PS3Game, // ArnaSX2: a PS3 game folder or disc image, run by the bundled RPCS3
+		PSPGame, // ArnaSX2: a PSP game file (.iso, .cso, .pbp), run by the bundled PPSSPP
 		Invalid,
 		Count
 	};
@@ -107,7 +109,11 @@ namespace GameList
 
 		__fi bool IsDisc() const { return (type == EntryType::PS1Disc || type == EntryType::PS2Disc); }
 		/// ArnaSX2: PS4/PS5 entries open in their own emulator; they have no PS2 settings, states or patches.
-		__fi bool IsNextGen() const { return (type == EntryType::PS4Game || type == EntryType::PS5Game); }
+		/// ArnaSX2: a game that runs in a bundled engine instead of the PS2 core (PS3, PS4, PS5, PSP).
+		__fi bool IsNextGen() const
+		{
+			return (type == EntryType::PS4Game || type == EntryType::PS5Game || type == EntryType::PS3Game || type == EntryType::PSPGame);
+		}
 	};
 
 	const char* EntryTypeToString(EntryType type, bool translate);

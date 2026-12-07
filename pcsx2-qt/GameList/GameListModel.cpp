@@ -527,6 +527,8 @@ QIcon GameListModel::getIconForType(const GameList::EntryType type)
 
 		case GameList::EntryType::PS4Game:
 		case GameList::EntryType::PS5Game:
+		case GameList::EntryType::PS3Game:
+		case GameList::EntryType::PSPGame:
 			return QIcon::fromTheme("trophy-line");
 
 		case GameList::EntryType::ELF:

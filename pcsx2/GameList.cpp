@@ -37,7 +37,7 @@ namespace GameList
 	enum : u32
 	{
 		GAME_LIST_CACHE_SIGNATURE = 0x45434C47,
-		GAME_LIST_CACHE_VERSION = 35, // ArnaSX2: 35 added PS4Game/PS5Game before Invalid
+		GAME_LIST_CACHE_VERSION = 36, // ArnaSX2: 35 added PS4Game/PS5Game before Invalid, 36 PS3Game/PSPGame
 
 
 		PLAYED_TIME_SERIAL_LENGTH = 32,
@@ -104,6 +104,8 @@ const char* GameList::EntryTypeToString(EntryType type, bool translate)
 		TRANSLATE_NOOP("GameList", "ELF"),
 		TRANSLATE_NOOP("GameList", "PS4 Game"),
 		TRANSLATE_NOOP("GameList", "PS5 Game"),
+		TRANSLATE_NOOP("GameList", "PS3 Game"),
+		TRANSLATE_NOOP("GameList", "PSP Game"),
 		TRANSLATE_NOOP("GameList", "Invalid"),
 	};
 
@@ -928,7 +930,8 @@ void GameList::Refresh(bool invalidate_cache, bool only_cache, ProgressCallback*
 		}
 	}
 
-	// ArnaSX2: PS4/PS5 game folders from the frontend. Not cached: scanning their param files is cheap.
+	// ArnaSX2: games for the bundled engines (PS3, PS4, PS5, PSP) from the frontend. Not cached here:
+	// reading their small description files is cheap, and the frontend remembers game files itself.
 	if (s_extra_entry_provider && !progress->IsCancelled())
 	{
 		std::vector<Entry> extra = s_extra_entry_provider();
@@ -1381,10 +1384,25 @@ std::string GameList::GetCoverImagePathForEntry(const Entry* entry)
 		}
 	}
 
-	// ArnaSX2: PS4/PS5 games carry their own icon; downloaded or custom covers above still win.
+	// ArnaSX2: games for the bundled engines carry their own icon; downloaded or custom covers above
+	// still win. A game folder has it as a file (PS4/PS5: sce_sys/icon0.png, PS3: ICON0.PNG).
 	if (entry->IsNextGen())
 	{
-		cover_path = Path::Combine(entry->path, "sce_sys/icon0.png");
+		for (const char* icon : {"sce_sys/icon0.png", "PS3_GAME/ICON0.PNG", "ICON0.PNG"})
+		{
+			cover_path = Path::Combine(entry->path, icon);
+			if (FileSystem::FileExists(cover_path.c_str()))
+				return cover_path;
+		}
+		// A game that is one file (PSP, PS3 disc image): the frontend copied its icon into the cache
+		// folder, named by FNV-1a (64 bits) of the path. Keep in step with NextGenGames::ArtCachePath.
+		u64 hash = 14695981039346656037ull;
+		for (const char c : entry->path)
+		{
+			hash ^= static_cast<u8>(c);
+			hash *= 1099511628211ull;
+		}
+		cover_path = Path::Combine(EmuFolders::Cache, fmt::format("arnasx2-art/{:016x}-icon0.png", hash));
 		if (FileSystem::FileExists(cover_path.c_str()))
 			return cover_path;
 	}

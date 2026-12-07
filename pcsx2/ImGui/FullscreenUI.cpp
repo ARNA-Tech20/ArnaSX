@@ -2619,7 +2619,7 @@ void FullscreenUI::PopulateGameListEntryList()
 		s_game_list_sorted_entries[i] = GameList::GetEntryByIndex(i);
 		s_last_unsorted_entries[i] = s_game_list_sorted_entries[i];
 	}
-	// ArnaSX2: PS4/PS5 games only start from the desktop library, not Big Picture (which boots the PS2 core).
+	// ArnaSX2: PS3/PS4/PS5/PSP games only start from the desktop library, not Big Picture (which boots the PS2 core).
 	s_game_list_sorted_entries.erase(std::remove_if(s_game_list_sorted_entries.begin(), s_game_list_sorted_entries.end(),
 										 [](const GameList::Entry* entry) { return entry->IsNextGen(); }),
 		s_game_list_sorted_entries.end());
@@ -3518,6 +3518,8 @@ GSTexture* FullscreenUI::GetTextureForGameListEntryType(GameList::EntryType type
 		case GameList::EntryType::PS2Disc:
 		case GameList::EntryType::PS4Game:
 		case GameList::EntryType::PS5Game:
+		case GameList::EntryType::PS3Game:
+		case GameList::EntryType::PSPGame:
 		default:
 			return GetCachedSvgTexture("fullscreenui/media-cdrom.svg", size, mode);
 	}

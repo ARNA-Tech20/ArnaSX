@@ -155,11 +155,12 @@ void ProblemReport::Show(QWidget* parent, const QString& game_title, const QStri
 			if (unpack.open(QIODevice::ReadOnly))
 				out.write(QStringLiteral("\n---- last .pkg unpack ----\n%1\n").arg(QString::fromUtf8(unpack.read(16384))).toUtf8());
 		}
-		for (const bool ps5 : {false, true})
+		for (const NextGenGames::Platform platform :
+			{NextGenGames::Platform::PS4, NextGenGames::Platform::PS5, NextGenGames::Platform::PS3, NextGenGames::Platform::PSP})
 		{
-			const QString tail = PS4Tuning::RunLogTail(ps5, 300);
+			const QString tail = PS4Tuning::RunLogTail(platform, 300);
 			if (!tail.isEmpty())
-				out.write(QStringLiteral("\n---- last %1 run ----\n%2\n").arg(ps5 ? QStringLiteral("PS5 (KytyPS5)") : QStringLiteral("PS4 (shadPS4)"), tail).toUtf8());
+				out.write(QStringLiteral("\n---- last %1 run ----\n%2\n").arg(NextGenGames::EngineName(platform), tail).toUtf8());
 		}
 		out.close();
 	}

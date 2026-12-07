@@ -62,6 +62,8 @@ target_sources(pcsx2-qt PRIVATE
 	Tools/LibraryCleanupDialog.h
 	Tools/ProblemReport.cpp
 	Tools/ProblemReport.h
+	NextGen/GameFiles.cpp
+	NextGen/GameFiles.h
 	NextGen/NextGenGames.cpp
 	NextGen/NextGenGames.h
 	NextGen/NextGenWindow.cpp

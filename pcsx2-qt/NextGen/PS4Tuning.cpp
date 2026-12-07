@@ -18,6 +18,7 @@
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
 #include <QtCore/QRegularExpression>
+#include <QtCore/QStandardPaths>
 #include <QtCore/QSaveFile>
 #include <QtCore/QXmlStreamReader>
 #include <QtWidgets/QApplication>
@@ -890,10 +891,23 @@ namespace PS4Tuning
 		return args;
 	}
 
+	QString RunLogPath(NextGenGames::Platform platform)
+	{
+		const QString dir = NextGenGames::WorkingDirectory(platform);
+		return dir.isEmpty() ? QString() : QDir(dir).filePath(QStringLiteral("arnasx2-last-run.log"));
+	}
+
 	QString RunLogPath(bool ps5)
 	{
-		const QString dir = NextGenGames::WorkingDirectory(ps5 ? NextGenGames::Platform::PS5 : NextGenGames::Platform::PS4);
-		return dir.isEmpty() ? QString() : QDir(dir).filePath(QStringLiteral("arnasx2-last-run.log"));
+		return RunLogPath(ps5 ? NextGenGames::Platform::PS5 : NextGenGames::Platform::PS4);
+	}
+
+	QString EngineLogPath(NextGenGames::Platform platform)
+	{
+		if (platform != NextGenGames::Platform::PSP)
+			return {};
+		const QString dir = NextGenGames::WorkingDirectory(platform);
+		return dir.isEmpty() ? QString() : QDir(dir).filePath(QStringLiteral("arnasx2-engine.log"));
 	}
 
 	static QString FileTail(const QString& path, int max_lines)
@@ -908,17 +922,128 @@ namespace PS4Tuning
 		return lines.mid(std::max<qsizetype>(0, lines.size() - max_lines)).join(QLatin1Char('\n'));
 	}
 
-	QString RunLogTail(bool ps5, int max_lines)
+	QString RunLogTail(NextGenGames::Platform platform, int max_lines)
 	{
-		QString out = FileTail(RunLogPath(ps5), max_lines);
-		if (!ps5)
+		QString out = FileTail(RunLogPath(platform), max_lines);
+		if (platform == NextGenGames::Platform::PS4)
 		{
 			// shadPS4 keeps its real log in user/log/shad_log.txt; its console output is only part of it.
 			const QString shad = FileTail(QDir(UserDir()).filePath(QStringLiteral("log/shad_log.txt")), max_lines);
 			if (!shad.isEmpty())
 				out += QStringLiteral("\n---- shad_log.txt ----\n") + shad;
 		}
+		else if (platform == NextGenGames::Platform::PS3)
+		{
+			// The PS3 engine writes RPCS3.log afresh on every start: in "log" next to the program on
+			// Windows, in the user's cache folder elsewhere.
+#ifdef _WIN32
+			const QString log = QDir(NextGenGames::WorkingDirectory(platform)).filePath(QStringLiteral("log/RPCS3.log"));
+#else
+			const QString log = QDir(QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation)).filePath(QStringLiteral("rpcs3/RPCS3.log"));
+#endif
+			const QString tail = FileTail(log, max_lines);
+			if (!tail.isEmpty())
+				out += QStringLiteral("\n---- RPCS3.log ----\n") + tail;
+		}
+		else if (platform == NextGenGames::Platform::PSP)
+		{
+			const QString tail = FileTail(EngineLogPath(platform), max_lines);
+			if (!tail.isEmpty())
+				out += QStringLiteral("\n---- engine log ----\n") + tail;
+		}
 		return out;
+	}
+
+	QString RunLogTail(bool ps5, int max_lines)
+	{
+		return RunLogTail(ps5 ? NextGenGames::Platform::PS5 : NextGenGames::Platform::PS4, max_lines);
+	}
+
+	Diagnosis DiagnosePS3Log(const QString& log_text)
+	{
+		Diagnosis d;
+		const QStringList lines = log_text.split(QLatin1Char('\n'));
+		// A game that could not be started: the engine names the reason on one line.
+		static const QRegularExpression boot(QStringLiteral("Booting '.*' (?:with cli argument )?failed: reason: (.+)$"));
+		for (qsizetype i = lines.size() - 1; i >= 0; i--)
+		{
+			const QRegularExpressionMatch m = boot.match(lines[i].trimmed());
+			if (!m.hasMatch())
+				continue;
+			const QString reason = m.captured(1).trimmed();
+			d.crashed = true;
+			d.detail = lines[i].trimmed();
+			if (reason.startsWith(QLatin1String("Firmware is missing")))
+			{
+				d.headline = QStringLiteral("The PS3 system software is not installed yet.");
+				d.advice = QStringLiteral("No PS3 game starts without it. In the PS Hub menu choose Install PS3 System Software and pick the "
+										  "PS3UPDAT.PUP file from the console maker's own website.");
+			}
+			else if (reason.startsWith(QLatin1String("Firmware is too old")))
+			{
+				d.headline = QStringLiteral("This game needs newer PS3 system software than the one installed.");
+				d.advice = QStringLiteral("Download the newest PS3UPDAT.PUP from the console maker's own website and install it again from the "
+										  "PS Hub menu (Install PS3 System Software).");
+			}
+			else if (reason.contains(QLatin1String("decryption key for the disc")))
+			{
+				d.headline = QStringLiteral("This PS3 disc image is still locked.");
+				d.advice = QStringLiteral("A copy of a PS3 disc is locked with that disc's own key. The PS3 engine opens it when the key file made "
+										  "while dumping your disc sits next to the image with the same name (Game.iso and Game.dkey). ArnaSX2 "
+										  "does not supply keys.");
+			}
+			else if (reason.startsWith(QLatin1String("Failed to decrypt content")))
+			{
+				d.headline = QStringLiteral("This PS3 game is locked to a PlayStation account.");
+				d.advice = QStringLiteral("Games bought from the PlayStation Store need the licence from your own console. Add it in the PS3 engine "
+										  "(PS Hub menu > Open PS3 Engine). ArnaSX2 does not supply licences.");
+			}
+			else if (reason.startsWith(QLatin1String("Invalid")) || reason.startsWith(QLatin1String("Nothing to boot")))
+			{
+				d.headline = QStringLiteral("The PS3 engine could not find a complete game here.");
+				d.advice = QStringLiteral("A PS3 game is a folder with PS3_GAME inside (PARAM.SFO and USRDIR/EBOOT.BIN), or an installed game "
+										  "folder with PARAM.SFO and USRDIR. Check that the copy finished and nothing is missing.");
+			}
+			else
+			{
+				d.headline = QStringLiteral("The PS3 engine could not start this game: %1.").arg(reason);
+				d.advice = QStringLiteral("Open the PS3 engine from the PS Hub menu to see its own message, or send a report.");
+			}
+			return d;
+		}
+		// A game that stopped while running: the engine marks what ended it as fatal ("·F ").
+		for (qsizetype i = lines.size() - 1; i >= 0; i--)
+		{
+			const QString line = lines[i].trimmed();
+			if (!line.startsWith(QStringLiteral("\u00B7F ")))
+				continue;
+			d.crashed = true;
+			d.headline = QStringLiteral("The PS3 engine stopped the game on an error.");
+			d.detail = line;
+			d.advice = QStringLiteral("Not every PS3 game runs yet, and some need their own settings. The PS3 engine's settings for one game are "
+									  "in its own window (PS Hub menu > Open PS3 Engine, then right-click the game). If it still stops, send a "
+									  "report: the log names the exact error.");
+			return d;
+		}
+		return d;
+	}
+
+	Diagnosis DiagnoseRun(NextGenGames::Platform platform, const QString& log_text)
+	{
+		switch (platform)
+		{
+			case NextGenGames::Platform::PS4:
+				return DiagnoseLog(false, log_text);
+			case NextGenGames::Platform::PS5:
+				return DiagnoseLog(true, log_text);
+			case NextGenGames::Platform::PS3:
+				return DiagnosePS3Log(log_text);
+			case NextGenGames::Platform::PSP:
+			default:
+				// The PSP engine shows its own message when a game cannot run; its log has no line that
+				// reliably means "crashed", so nothing is claimed here.
+				return {};
+		}
 	}
 
 	Diagnosis DiagnoseLog(bool ps5, const QString& log_text)

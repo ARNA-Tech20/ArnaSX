@@ -10,6 +10,7 @@
 #include "QtHost.h"
 #include "QtUtils.h"
 
+#include "pcsx2/Config.h"
 #include "pcsx2/GameList.h"
 #include "pcsx2/Host.h"
 #include "pcsx2/VMManager.h"
@@ -118,9 +119,16 @@ namespace
 		QPixmap m_backdrop, m_icon;
 	};
 
+	void ShowEngineSettings(QWidget* parent, Platform platform);
+
 	/// Per-game tuning for a PS4 game: performance profile and community patches.
 	void ShowGameSettingsFor(QWidget* parent, const Game& g)
 	{
+		if (g.platform == Platform::PS3 || g.platform == Platform::PSP)
+		{
+			ShowEngineSettings(parent, g.platform);
+			return;
+		}
 		const bool ps4 = g.platform == Platform::PS4;
 		if (ps4 && !PS4Tuning::PatchesDownloaded())
 		{
@@ -243,12 +251,13 @@ namespace
 			PS4Tuning::SetEnabledPatches(g.title_id, keys);
 	}
 
-	/// The one PS4/PS5 game that may run at a time, shared by the main library and the PS4 & PS5 window.
+	/// The one game that may run in a bundled engine at a time, shared by the main library and the
+	/// PS Hub window.
 	struct Running
 	{
 		qint64 pid = 0;
 		QString title_id, title, dir;
-		bool ps5 = false;
+		Platform platform = Platform::PS4;
 		QElapsedTimer time;
 		QTimer* poll = nullptr;
 	};
@@ -288,18 +297,21 @@ namespace
 
 		// When the emulator's own output shows it stopped on an error, say what it was in plain words
 		// and offer the next step, instead of the game just vanishing.
-		const PS4Tuning::Diagnosis why = PS4Tuning::DiagnoseLog(s_running.ps5, PS4Tuning::RunLogTail(s_running.ps5, 400));
+		const PS4Tuning::Diagnosis why = PS4Tuning::DiagnoseRun(s_running.platform, PS4Tuning::RunLogTail(s_running.platform, 400));
 		if (!why.crashed)
 			return;
 		// When one of the game's compatibility switches addresses this error and it is off, turn it on,
 		// so trying again is the only thing left to do.
 		// When the first switch is already on and the crash is the same, the next one up is tried.
+		// (PS4 and PS5 only: the PS3 and PSP engines keep their settings themselves.)
 		QString advice = why.advice;
-		const char* const fix = PS4Tuning::NextFix(s_running.title_id, s_running.ps5, why.fix_option);
-		if (fix && !PS4Tuning::GetOption(s_running.title_id, s_running.ps5, fix))
+		const bool ps5 = s_running.platform == Platform::PS5;
+		const bool has_switches = s_running.platform == Platform::PS4 || ps5;
+		const char* const fix = has_switches ? PS4Tuning::NextFix(s_running.title_id, ps5, why.fix_option) : nullptr;
+		if (fix && !PS4Tuning::GetOption(s_running.title_id, ps5, fix))
 		{
 			PS4Tuning::SetOption(s_running.title_id, fix, true);
-			for (const PS4Tuning::Option& o : PS4Tuning::Options(s_running.ps5))
+			for (const PS4Tuning::Option& o : PS4Tuning::Options(ps5))
 			{
 				if (std::strcmp(o.key, fix) == 0)
 					advice = tr("ArnaSX2 has switched on \"%1\" for this game. Start it again.\n\n").arg(tr(o.label)) + advice;
@@ -312,11 +324,16 @@ namespace
 		box.setInformativeText(advice);
 		box.setDetailedText(why.detail);
 		QPushButton* settings = box.addButton(tr("Game Settings"), QMessageBox::ActionRole);
+		QPushButton* firmware = (s_running.platform == Platform::PS3 && why.headline.contains(QLatin1String("system software"))) ?
+									box.addButton(tr("Install PS3 System Software"), QMessageBox::AcceptRole) :
+									nullptr;
 		QPushButton* report = box.addButton(tr("Report a Problem"), QMessageBox::ActionRole);
 		box.addButton(QMessageBox::Close);
 		box.exec();
 		const QString dir = s_running.dir;
-		if (box.clickedButton() == settings)
+		if (firmware && box.clickedButton() == firmware)
+			NextGenWindow::InstallPS3Firmware(g_main_window);
+		else if (box.clickedButton() == settings)
 			NextGenWindow::ShowGameSettings(g_main_window, dir);
 		else if (box.clickedButton() == report)
 			ProblemReport::Show(g_main_window, s_running.title, s_running.title_id);
@@ -329,7 +346,7 @@ namespace
 		{
 			Q_UNUSED(parent);
 			// Kept when closed (hidden), so a game started from it still gets its play time recorded.
-			setWindowTitle(tr("PS4 & PS5 — ArnaSX2"));
+			setWindowTitle(tr("PS Hub — ArnaSX2"));
 			setWindowIcon(QtHost::GetAppIcon());
 			resize(1180, 760);
 			setStyleSheet(QStringLiteral(
@@ -350,7 +367,7 @@ namespace
 			QVBoxLayout* spot = new QVBoxLayout(m_spot);
 			spot->setContentsMargins(44, 28, 44, 20);
 			QHBoxLayout* top = new QHBoxLayout();
-			QLabel* heading = new QLabel(tr("PS4 & PS5"), m_spot);
+			QLabel* heading = new QLabel(tr("PS3 · PS4 · PS5 · PSP"), m_spot);
 			heading->setStyleSheet(QStringLiteral("font-size: 15px; font-weight: 700; color: rgba(255,255,255,0.7);"));
 			top->addWidget(heading);
 			top->addStretch(1);
@@ -409,8 +426,9 @@ namespace
 			connect(m_row, &QListWidget::itemActivated, this, [this](QListWidgetItem*) { play(); });
 			connect(m_play, &QPushButton::clicked, this, [this]() { play(); });
 			connect(m_open, &QPushButton::clicked, this, [this]() {
+				// A game that is one file: open the folder it is in, not the file itself.
 				if (const Game* g = selected())
-					QtUtils::OpenURL(this, QUrl::fromLocalFile(g->dir));
+					QtUtils::OpenURL(this, QUrl::fromLocalFile(g->is_file ? QFileInfo(g->dir).absolutePath() : g->dir));
 			});
 			connect(m_tune, &QPushButton::clicked, this, [this]() {
 				if (const Game* g = selected())
@@ -447,8 +465,14 @@ namespace
 				item->setIcon(QIcon(icon));
 				item->setToolTip(QStringLiteral("%1 — %2").arg(g.title, g.title_id));
 			}
-			const int ps4 = static_cast<int>(std::count_if(m_games.begin(), m_games.end(), [](const Game& g) { return g.platform == Platform::PS4; }));
-			m_row_label->setText(tr("PS4: %1   ·   PS5: %2").arg(ps4).arg(static_cast<int>(m_games.size()) - ps4));
+			const auto count = [this](Platform p) {
+				return static_cast<int>(std::count_if(m_games.begin(), m_games.end(), [p](const Game& g) { return g.platform == p; }));
+			};
+			m_row_label->setText(tr("PS3: %1   ·   PS4: %2   ·   PS5: %3   ·   PSP: %4")
+									 .arg(count(Platform::PS3))
+									 .arg(count(Platform::PS4))
+									 .arg(count(Platform::PS5))
+									 .arg(count(Platform::PSP)));
 			if (!m_games.empty())
 				m_row->setCurrentRow(0);
 			showSelected();
@@ -464,19 +488,36 @@ namespace
 			m_tune->setVisible(g != nullptr);
 			if (!g)
 			{
-				m_title->setText(Folders().isEmpty() ? tr("Add your PS4 and PS5 games") : tr("No PS4 or PS5 games found"));
-				m_meta->setText(tr("Use Game Folders to pick the folder with your game dumps. Each game is a folder with eboot.bin and "
-								   "sce_sys inside. Dump games from your own console."));
+				m_title->setText(Folders().isEmpty() ? tr("Add your PS3, PS4, PS5 and PSP games") : tr("No PS3, PS4, PS5 or PSP games found"));
+				m_meta->setText(tr("Use Game Folders to pick the folder with your games. A PS4 or PS5 game is a folder with eboot.bin and "
+								   "sce_sys inside; a PS3 game is a folder with PS3_GAME inside or a disc image; a PSP game is an .iso, "
+								   ".cso or .pbp file. Use games from your own discs and consoles."));
 				return;
 			}
 			const bool ps5 = g->platform == Platform::PS5;
-			m_chip->setText(ps5 ? tr("PS5 · EXPERIMENTAL") : tr("PS4"));
-			m_chip->setStyleSheet(QStringLiteral("background: %1; border-radius: 8px; padding: 4px 10px; font-weight: 700;")
-									  .arg(ps5 ? QStringLiteral("#E07A1F") : QStringLiteral("#4F8BFF")));
+			m_chip->setText(ps5 ? tr("PS5 · EXPERIMENTAL") : ConsoleName(g->platform));
+			const char* chip_colour = "#4F8BFF";
+			if (ps5)
+				chip_colour = "#E07A1F";
+			else if (g->platform == Platform::PS3)
+				chip_colour = "#8A5CF6";
+			else if (g->platform == Platform::PSP)
+				chip_colour = "#1FA37A";
+			m_chip->setStyleSheet(QStringLiteral("background: %1; border-radius: 8px; padding: 4px 10px; font-weight: 700;").arg(QLatin1String(chip_colour)));
 			m_title->setText(g->title);
 			m_play->setText(s_running.pid > 0 && s_running.title_id == g->title_id ? tr("Running…") : tr("▶  Play"));
-			QString meta = QStringLiteral("%1   ·   %2").arg(g->title_id, ps5 ? tr("Runs in KytyPS5 (early: many games do not work yet)") : tr("Runs in shadPS4"));
-			if (ps5)
+			QString meta = QStringLiteral("%1   ·   %2").arg(g->title_id, ps5 ? tr("Runs in ArnaSX2's PS5 engine (KytyPS5; early: many games do not work yet)") :
+																				 tr("Runs in ArnaSX2's %1").arg(EngineName(g->platform)));
+			if (g->platform == Platform::PS3)
+			{
+				if (!PS3FirmwareInstalled())
+					meta += tr("\n⚠ PS3 system software not installed yet: no PS3 game starts without it (Game Folders > Install PS3 System Software).");
+			}
+			else if (g->platform == Platform::PSP)
+			{
+				// Nothing to add: the PSP engine needs no system files.
+			}
+			else if (ps5)
 				meta += QStringLiteral("   ·   %1").arg(PS4Tuning::ProfileName(PS4Tuning::GetProfile(g->title_id)));
 			else
 			{
@@ -494,7 +535,7 @@ namespace
 		{
 			m_folder_menu->clear();
 			m_folder_menu->addAction(tr("Add Folder..."), this, [this]() {
-				const QString dir = QFileDialog::getExistingDirectory(this, tr("Folder with PS4 / PS5 games"));
+				const QString dir = QFileDialog::getExistingDirectory(this, tr("Folder with PS3, PS4, PS5 or PSP games"));
 				if (dir.isEmpty())
 					return;
 				QStringList f = Folders();
@@ -548,6 +589,13 @@ namespace
 			m_folder_menu->addAction(tr("Open PS4 Emulator Folder"), this, [this]() {
 				QtUtils::OpenURL(this, QUrl::fromLocalFile(WorkingDirectory(Platform::PS4)));
 			});
+			m_folder_menu->addSeparator();
+			m_folder_menu->addAction(tr("Install PS3 System Software..."), this, [this]() {
+				NextGenWindow::InstallPS3Firmware(this);
+				showSelected();
+			});
+			m_folder_menu->addAction(tr("Open PS3 Engine (settings, controllers)"), this, [this]() { NextGenWindow::OpenPS3Engine(this); });
+			m_folder_menu->addAction(tr("Open PSP Engine (settings, controllers)"), this, [this]() { NextGenWindow::OpenPSPEngine(this); });
 		}
 
 		void play()
@@ -574,16 +622,18 @@ namespace
 
 bool NextGenWindow::IsGameFolder(const QString& path)
 {
-	return !path.isEmpty() && QFileInfo(path).isDir() && ReadGameDir(path).has_value();
+	return ReadGame(path).has_value();
 }
 
 void NextGenWindow::Play(QWidget* parent, const QString& game_dir)
 {
 	const QString caption = QStringLiteral("ArnaSX2");
-	const std::optional<Game> found = ReadGameDir(game_dir);
+	const std::optional<Game> found = ReadGame(game_dir);
 	if (!found)
 	{
-		QMessageBox::critical(parent, caption, tr("%1 is not a PS4 or PS5 game folder (eboot.bin and sce_sys are missing).").arg(game_dir));
+		QMessageBox::critical(parent, caption,
+			QFileInfo(game_dir).isFile() ? tr("%1 is not a PSP game or a PS3 disc image that ArnaSX2 can read.").arg(game_dir) :
+										   tr("%1 is not a PS3, PS4 or PS5 game folder (its game files are missing).").arg(game_dir));
 		return;
 	}
 	const Game& g = *found;
@@ -595,9 +645,38 @@ void NextGenWindow::Play(QWidget* parent, const QString& game_dir)
 	const QString exe = EmulatorPath(g.platform);
 	if (exe.isEmpty())
 	{
-		QMessageBox::critical(parent, caption, tr("The %1 emulator is missing. Reinstall ArnaSX2 from its GitHub release.")
-												   .arg(g.platform == Platform::PS4 ? QStringLiteral("PS4 (shadPS4)") : QStringLiteral("PS5 (KytyPS5)")));
+		QMessageBox::critical(parent, caption, tr("ArnaSX2's %1 is missing. Reinstall ArnaSX2 from its GitHub release.").arg(EngineName(g.platform)));
 		return;
+	}
+	if (g.platform == Platform::PS3)
+	{
+		if (!PS3FirmwareInstalled())
+		{
+			QMessageBox box(QMessageBox::Information, caption, tr("The PS3 system software is not installed yet."), QMessageBox::NoButton, parent);
+			box.setInformativeText(tr("No PS3 game starts without the console's system software. It is installed once, from a file you "
+									  "download from the console maker's own website."));
+			QPushButton* install = box.addButton(tr("Install Now"), QMessageBox::AcceptRole);
+			// Kept as a way through in case the software is installed somewhere ArnaSX2 did not look.
+			QPushButton* anyway = box.addButton(tr("Start Anyway"), QMessageBox::ActionRole);
+			box.addButton(QMessageBox::Cancel);
+			box.setDefaultButton(install);
+			box.exec();
+			if (box.clickedButton() == install)
+			{
+				InstallPS3Firmware(parent);
+				return;
+			}
+			if (box.clickedButton() != anyway)
+				return;
+		}
+		else if (!Host::GetBaseBoolSettingValue("ArnaSX2", "PS3FirstStartNotice", false))
+		{
+			Host::SetBaseBoolSettingValue("ArnaSX2", "PS3FirstStartNotice", true);
+			Host::CommitBaseSettingChanges();
+			QMessageBox::information(parent, caption,
+				tr("The first start of each PS3 game takes several minutes: the PS3 engine translates the game's program for your PC "
+				   "first and shows its progress. Later starts are quick.\n\nNot every PS3 game runs yet."));
+		}
 	}
 	if (g.platform == Platform::PS5 && !s_ps5_warned)
 	{
@@ -626,7 +705,8 @@ void NextGenWindow::Play(QWidget* parent, const QString& game_dir)
 
 	QProcess proc;
 	proc.setProgram(exe);
-	QStringList args = LaunchArguments(g);
+	// PS4 takes full screen from its settings file and PS5 from PS5Arguments; PS3 and PSP on the command line.
+	QStringList args = LaunchArguments(g, PS4Tuning::FullScreen(), PS4Tuning::EngineLogPath(g.platform));
 	if (g.platform == Platform::PS5)
 		args = PS4Tuning::PS5Arguments(g.title_id) + args; // flags before --game
 	proc.setArguments(args);
@@ -634,8 +714,7 @@ void NextGenWindow::Play(QWidget* parent, const QString& game_dir)
 	proc.setProcessEnvironment(CleanEnvironment());
 	// Keep what the emulator prints: it names the exact error when a game stops. Both streams append to
 	// one fresh file (append keeps the two from overwriting each other).
-	const bool ps5 = g.platform == Platform::PS5;
-	const QString log = PS4Tuning::RunLogPath(ps5);
+	const QString log = PS4Tuning::RunLogPath(g.platform);
 	if (!log.isEmpty())
 	{
 		QFile fresh(log);
@@ -657,7 +736,7 @@ void NextGenWindow::Play(QWidget* parent, const QString& game_dir)
 	s_running.title_id = g.title_id;
 	s_running.title = g.title;
 	s_running.dir = g.dir;
-	s_running.ps5 = ps5;
+	s_running.platform = g.platform;
 	s_running.time.start();
 	if (!s_running.poll)
 	{
@@ -669,8 +748,140 @@ void NextGenWindow::Play(QWidget* parent, const QString& game_dir)
 
 void NextGenWindow::ShowGameSettings(QWidget* parent, const QString& game_dir)
 {
-	if (const std::optional<Game> g = ReadGameDir(game_dir))
+	if (const std::optional<Game> g = ReadGame(game_dir))
 		ShowGameSettingsFor(parent, *g);
+}
+
+namespace
+{
+	/// Starts a console's engine with its own window and `args`. False (after telling the player) when it cannot.
+	bool StartEngineWindow(QWidget* parent, Platform platform, const QStringList& args)
+	{
+		const QString caption = QStringLiteral("ArnaSX2");
+		if (s_running.pid > 0 && PidRunning(s_running.pid))
+		{
+			QMessageBox::information(parent, caption, tr("%1 is still running. Close it first.").arg(s_running.title));
+			return false;
+		}
+		const QString exe = EmulatorPath(platform);
+		if (exe.isEmpty())
+		{
+			QMessageBox::critical(parent, caption, tr("ArnaSX2's %1 is missing. Reinstall ArnaSX2 from its GitHub release.").arg(EngineName(platform)));
+			return false;
+		}
+		QProcess proc;
+		proc.setProgram(exe);
+		proc.setArguments(args);
+		proc.setWorkingDirectory(WorkingDirectory(platform));
+		proc.setProcessEnvironment(CleanEnvironment());
+		if (!proc.startDetached())
+		{
+			QMessageBox::critical(parent, caption, tr("Could not start %1.").arg(exe));
+			return false;
+		}
+		return true;
+	}
+
+	/// PS3 and PSP games are set up in their engine's own window: say so and offer to open it.
+	void ShowEngineSettings(QWidget* parent, Platform platform)
+	{
+		const bool ps3 = platform == Platform::PS3;
+		QMessageBox box(QMessageBox::Information, QStringLiteral("ArnaSX2"),
+			ps3 ? tr("PS3 games are set up in the PS3 engine's own window.") : tr("PSP games are set up in the PSP engine's own window."),
+			QMessageBox::NoButton, parent);
+		box.setInformativeText(ps3 ?
+			tr("Controllers are under Pads, graphics and speed under Configuration. For settings that apply to one game only, "
+			   "right-click the game in that window and choose Create Custom Configuration.\n\nGames you add in ArnaSX2 also "
+			   "appear there once they have been started.") :
+			tr("Open the engine and choose Settings: Graphics for resolution and speed, Controls for your controller or keyboard. "
+			   "While a game is running, press Esc for the engine's menu (save states, settings for this game)."));
+		QPushButton* open = box.addButton(ps3 ? tr("Open PS3 Engine") : tr("Open PSP Engine"), QMessageBox::AcceptRole);
+		QPushButton* firmware = ps3 ? box.addButton(tr("Install PS3 System Software..."), QMessageBox::ActionRole) : nullptr;
+		box.addButton(QMessageBox::Close);
+		box.exec();
+		if (box.clickedButton() == open)
+			StartEngineWindow(parent, platform, {});
+		else if (firmware && box.clickedButton() == firmware)
+			NextGenWindow::InstallPS3Firmware(parent);
+	}
+} // namespace
+
+void NextGenWindow::OpenPS3Engine(QWidget* parent)
+{
+	StartEngineWindow(parent, Platform::PS3, {});
+}
+
+void NextGenWindow::OpenPSPEngine(QWidget* parent)
+{
+	StartEngineWindow(parent, Platform::PSP, {});
+}
+
+void NextGenWindow::ShowEngines(QWidget* parent)
+{
+	// Each engine folder holds a note the build wrote: which build was bundled, its licence and source.
+	const QDir app(QString::fromStdString(EmuFolders::AppRoot));
+	const auto note = [&app](const char* file) {
+		QFile f(app.filePath(QLatin1String(file)));
+		if (!f.open(QIODevice::ReadOnly))
+			return tr("not included in this copy of ArnaSX2");
+		return QString::fromUtf8(f.read(2048)).simplified();
+	};
+	QString text;
+	text += tr("<p><b>PS2</b>: ArnaSX2's own core, built on PCSX2 (GPL-3.0 or later).</p>");
+	text += tr("<p><b>PS1</b>: %1</p>").arg(note("ps1/pcsx_rearmed-license.txt").toHtmlEscaped());
+	text += tr("<p><b>PS3</b>: %1</p>").arg(note("ps3/ArnaSX2-bundled-license.txt").toHtmlEscaped());
+	text += tr("<p><b>PS4</b>: %1</p>").arg(note("ps4/ArnaSX2-bundled-license.txt").toHtmlEscaped());
+	text += tr("<p><b>PS5</b>: %1</p>").arg(note("ps5/ArnaSX2-bundled-license.txt").toHtmlEscaped());
+	text += tr("<p><b>PSP</b>: %1</p>").arg(note("psp/ArnaSX2-bundled-license.txt").toHtmlEscaped());
+	QMessageBox box(QMessageBox::Information, tr("Engines in ArnaSX2"),
+		tr("ArnaSX2 is one library and one set of menus for six consoles. Each console's games run in an engine made by "
+		   "the open-source project named below, bundled under that project's own licence."),
+		QMessageBox::Close, parent);
+	box.setTextFormat(Qt::RichText);
+	box.setInformativeText(text);
+	box.exec();
+}
+
+void NextGenWindow::InstallPS3Firmware(QWidget* parent)
+{
+	const bool installed = PS3FirmwareInstalled();
+	for (;;)
+	{
+		QMessageBox box(parent);
+		box.setIcon(QMessageBox::Question);
+		box.setWindowTitle(tr("PS3 system software"));
+		box.setText(installed ? tr("The PS3 system software is installed. You can install a newer one over it.") :
+								tr("PS3 games need the console's system software, installed once."));
+		box.setInformativeText(tr(
+			"ArnaSX2 does not include it. It is a free download from the console maker's own website.\n\n"
+			"1. Press Get the File and download the PS3 update file (PS3UPDAT.PUP, about 200 MB).\n"
+			"2. Press Choose File and pick the PS3UPDAT.PUP you downloaded.\n"
+			"3. The PS3 engine opens and installs it, which takes a few minutes. Close the PS3 engine when it says it has finished."));
+		QPushButton* get = box.addButton(tr("Get the File"), QMessageBox::ActionRole);
+		QPushButton* choose = box.addButton(tr("Choose File..."), QMessageBox::AcceptRole);
+		box.addButton(QMessageBox::Cancel);
+		box.exec();
+		if (box.clickedButton() == get)
+		{
+			QtUtils::OpenURL(parent, QUrl(QStringLiteral("https://www.playstation.com/support/hardware/ps3/system-software/")));
+			continue; // back to the same question once the browser is open
+		}
+		if (box.clickedButton() != choose)
+			return;
+		const QString file = QFileDialog::getOpenFileName(parent, tr("Choose the PS3 update file"), QString(), tr("PS3 update file (*.PUP *.pup);;All files (*)"));
+		if (file.isEmpty())
+			continue;
+		// A PS3 update file starts with the letters SCEUF.
+		QFile head(file);
+		const QByteArray magic = head.open(QIODevice::ReadOnly) ? head.read(8) : QByteArray();
+		if (magic != QByteArray("SCEUF\0\0\0", 8))
+		{
+			QMessageBox::warning(parent, tr("PS3 system software"), tr("%1 is not a PS3 update file. Download PS3UPDAT.PUP again: the download may be incomplete.").arg(QFileInfo(file).fileName()));
+			continue;
+		}
+		StartEngineWindow(parent, Platform::PS3, {QStringLiteral("--installfw"), QDir::toNativeSeparators(file)});
+		return;
+	}
 }
 
 QStringList NextGenWindow::Packages()
@@ -1010,7 +1221,7 @@ void NextGenWindow::RegisterWithGameList()
 {
 	GameList::SetExtraEntryProvider([]() {
 		std::vector<GameList::Entry> out;
-		// PS4/PS5 game folders are looked for in the PS4 & PS5 folders and in the library's own game
+		// PS3/PS4/PS5/PSP games are looked for in the PS Hub folders and in the library's own game
 		// folders, so one "Add Game Folder" covers every console.
 		QStringList roots = Folders();
 		for (const char* key : {"Paths", "RecursivePaths"})
@@ -1028,7 +1239,22 @@ void NextGenWindow::RegisterWithGameList()
 		for (const Game& g : Scan(roots))
 		{
 			GameList::Entry e;
-			e.type = g.platform == Platform::PS4 ? GameList::EntryType::PS4Game : GameList::EntryType::PS5Game;
+			switch (g.platform)
+			{
+				case Platform::PS3:
+					e.type = GameList::EntryType::PS3Game;
+					break;
+				case Platform::PS4:
+					e.type = GameList::EntryType::PS4Game;
+					break;
+				case Platform::PS5:
+					e.type = GameList::EntryType::PS5Game;
+					break;
+				case Platform::PSP:
+				default:
+					e.type = GameList::EntryType::PSPGame;
+					break;
+			}
 			e.region = GameList::Region::Other;
 			e.path = QDir::toNativeSeparators(g.dir).toStdString();
 			e.serial = g.title_id.toStdString();

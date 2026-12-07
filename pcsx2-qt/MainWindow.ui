@@ -1122,7 +1122,7 @@
     <iconset theme="trophy-line"/>
    </property>
    <property name="text">
-    <string>PS&amp;4 &amp;&amp; PS5 Games...</string>
+    <string>PS Hub &amp;Window...</string>
    </property>
    <property name="shortcut">
     <string>Ctrl+4</string>

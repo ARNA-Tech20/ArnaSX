@@ -224,6 +224,32 @@ jobs:
             echo "::warning::PS5 engine NOT bundled"
           fi
 
+      - name: Bundle the PS3 and PSP engines (RPCS3, PPSSPP)
+        run: |
+          # The same pinned versions as the Windows build: unmodified official Linux builds, checked
+          # against the SHA-256 recorded here. Best effort on Linux: a failed download or a file that
+          # does not match only leaves that engine out, with a warning.
+          fetch() { for try in 1 2 3; do curl -fsSL -o "$2" "$1" && return 0; sleep $((10 * try)); done; return 1; }
+          bundle() { # folder, name, licence, source, sha256, url
+            local dir="$1" name="$2" licence="$3" src="$4" sum="$5" url="$6" file
+            file="build/bin/$dir/$(basename "$url")"
+            mkdir -p "build/bin/$dir"
+            if fetch "$url" "$file" && echo "$sum  $file" | sha256sum -c - >/dev/null; then
+              chmod +x "$file"
+              printf '%s, unmodified official Linux build from %s. %s. Source: %s\n' "$name" "$url" "$licence" "$src" > "build/bin/$dir/ArnaSX2-bundled-license.txt"
+              ls -la "build/bin/$dir"
+            else
+              rm -rf "build/bin/$dir"
+              echo "::warning::$name NOT bundled (download failed or its checksum does not match)"
+            fi
+          }
+          bundle ps3 "RPCS3 0.0.44-20691 (ee50b804)" "GPL-2.0" https://github.com/RPCS3/rpcs3 \
+            4aec33559bbefb69c0d1bfb937bc1d54ca530a3a4644f50ea17704beb8a4516b \
+            https://github.com/RPCS3/rpcs3-binaries-linux/releases/download/build-ee50b804ac62483b452daa1e6df80ffed1e72c99/rpcs3-v0.0.44-20691-ee50b804_linux64.AppImage
+          bundle psp "PPSSPP v1.20.4" "GPL-2.0 or later" https://github.com/hrydgard/ppsspp \
+            661c098e6b7f7610171a57b7c533ce8bba6f2312b71e76d61e850461973eba21 \
+            https://github.com/hrydgard/ppsspp/releases/download/v1.20.4/PPSSPP-v1.20.4-anylinux-x86_64.AppImage
+
       - name: Package AppImage
         if: inputs.buildAppImage == true
         env:

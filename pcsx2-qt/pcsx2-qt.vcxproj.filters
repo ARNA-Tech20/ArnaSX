@@ -119,6 +119,9 @@
     <ClCompile Include="Tools\ProblemReport.cpp">
       <Filter>GameList</Filter>
     </ClCompile>
+    <ClCompile Include="NextGen\GameFiles.cpp">
+      <Filter>GameList</Filter>
+    </ClCompile>
     <ClCompile Include="NextGen\NextGenGames.cpp">
       <Filter>GameList</Filter>
     </ClCompile>

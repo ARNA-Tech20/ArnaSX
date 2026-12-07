@@ -392,9 +392,11 @@ void GameListWidget::initialize()
 		brand->setObjectName(QStringLiteral("arnaHubBrand"));
 		hub->addWidget(brand);
 		hub->addSpacing(14);
-		static constexpr int combo_index[5] = {0, static_cast<int>(GameList::EntryType::PS1Disc) + 1, static_cast<int>(GameList::EntryType::PS2Disc) + 1,
-			static_cast<int>(GameList::EntryType::PS4Game) + 1, static_cast<int>(GameList::EntryType::PS5Game) + 1};
-		for (int i = 0; i < 5; i++)
+		// All, then the consoles in the order they came out, the handheld last.
+		static constexpr int combo_index[7] = {0, static_cast<int>(GameList::EntryType::PS1Disc) + 1, static_cast<int>(GameList::EntryType::PS2Disc) + 1,
+			static_cast<int>(GameList::EntryType::PS3Game) + 1, static_cast<int>(GameList::EntryType::PS4Game) + 1,
+			static_cast<int>(GameList::EntryType::PS5Game) + 1, static_cast<int>(GameList::EntryType::PSPGame) + 1};
+		for (int i = 0; i < 7; i++)
 		{
 			QToolButton* chip = new QToolButton(m_hub_bar);
 			chip->setObjectName(QStringLiteral("arnaHubChip"));
@@ -424,14 +426,14 @@ void GameListWidget::initialize()
 		QToolButton* add = new QToolButton(m_hub_bar);
 		add->setObjectName(QStringLiteral("arnaHubChip"));
 		add->setText(tr("+  Add Games"));
-		add->setToolTip(tr("Add a folder with PS1, PS2, PS4 or PS5 games"));
+		add->setToolTip(tr("Add a folder with PS1, PS2, PS3, PS4, PS5 or PSP games"));
 		add->setCursor(Qt::PointingHandCursor);
 		connect(add, &QToolButton::clicked, this, [this]() { emit addGameDirectoryRequested(); });
 		hub->addWidget(add);
 		m_ui.verticalLayout->insertWidget(0, m_hub_bar);
 		// Keep the chips right when the filter is changed from the toolbar instead.
 		connect(m_ui.filterType, &QComboBox::currentIndexChanged, this, [this](int index) {
-			for (int i = 0; i < 5; i++)
+			for (int i = 0; i < 7; i++)
 			{
 				if (combo_index[i] == index)
 					m_hub_chips[i]->setChecked(true);
@@ -825,8 +827,10 @@ void GameListWidget::updateHubCounts()
 	m_hub_chips[0]->setText(label("All", total));
 	m_hub_chips[1]->setText(label("PS1", counts[static_cast<int>(GameList::EntryType::PS1Disc)]));
 	m_hub_chips[2]->setText(label("PS2", counts[static_cast<int>(GameList::EntryType::PS2Disc)]));
-	m_hub_chips[3]->setText(label("PS4", counts[static_cast<int>(GameList::EntryType::PS4Game)]));
-	m_hub_chips[4]->setText(label("PS5", counts[static_cast<int>(GameList::EntryType::PS5Game)]));
+	m_hub_chips[3]->setText(label("PS3", counts[static_cast<int>(GameList::EntryType::PS3Game)]));
+	m_hub_chips[4]->setText(label("PS4", counts[static_cast<int>(GameList::EntryType::PS4Game)]));
+	m_hub_chips[5]->setText(label("PS5", counts[static_cast<int>(GameList::EntryType::PS5Game)]));
+	m_hub_chips[6]->setText(label("PSP", counts[static_cast<int>(GameList::EntryType::PSPGame)]));
 	const int packages = static_cast<int>(NextGenWindow::Packages().size());
 	m_hub_pkg->setVisible(packages > 0);
 	m_hub_pkg->setText(tr("⚠  %n .pkg file(s) need unpacking", nullptr, packages));

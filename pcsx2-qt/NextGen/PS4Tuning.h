@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "NextGenGames.h"
+
 #include <QtCore/QString>
 #include <QtCore/QStringList>
 
@@ -108,6 +110,17 @@ namespace PS4Tuning
 	Diagnosis DiagnoseLog(bool ps5, const QString& log_text);
 	/// The last @p max_lines lines of the last PS4/PS5 run (ArnaSX2's capture plus shadPS4's own log).
 	QString RunLogTail(bool ps5, int max_lines);
+
+	/// The same three for any console that runs in a bundled engine. For PS3 the tail includes the
+	/// engine's own RPCS3.log, for PSP the log ArnaSX2 asks the engine to write (EngineLogPath).
+	QString RunLogPath(NextGenGames::Platform platform);
+	QString RunLogTail(NextGenGames::Platform platform, int max_lines);
+	Diagnosis DiagnoseRun(NextGenGames::Platform platform, const QString& log_text);
+	/// PSP: the file the engine is told to write its log to (a windowed program prints nothing that
+	/// ArnaSX2 could capture). Empty for the other consoles.
+	QString EngineLogPath(NextGenGames::Platform platform);
+	/// PS3: what the engine's log says about a game that did not start or stopped (exposed for tests).
+	Diagnosis DiagnosePS3Log(const QString& log_text);
 
 	/// shadPS4's input_config/default.ini built from ArnaSX2's controller 1 setup (keyboard keys,
 	/// controller buttons, stick deadzone). Exposed for tests.

@@ -118,9 +118,9 @@ echo "Copying resources into AppDir..."
 cp -a "$BUILDDIR/bin/resources" "$OUTDIR/usr/bin"
 # ArnaSX2 PS1 mode: the PS1 engine sits in ps1/ next to the executable.
 if [ -d "$BUILDDIR/bin/ps1" ]; then cp -a "$BUILDDIR/bin/ps1" "$OUTDIR/usr/bin/"; fi
-# ArnaSX2 PS4/PS5: the bundled emulators sit in ps4/ and ps5/; they keep their data in ArnaSX2's
-# data folder at run time, since the AppImage is read-only.
-for d in ps4 ps5; do if [ -d "$BUILDDIR/bin/$d" ]; then cp -a "$BUILDDIR/bin/$d" "$OUTDIR/usr/bin/"; fi; done
+# ArnaSX2 PS3/PS4/PS5/PSP: the bundled emulators sit in ps3/, ps4/, ps5/ and psp/; they keep their
+# data outside the AppImage at run time, since the AppImage is read-only.
+for d in ps3 ps4 ps5 psp; do if [ -d "$BUILDDIR/bin/$d" ]; then cp -a "$BUILDDIR/bin/$d" "$OUTDIR/usr/bin/"; fi; done
 
 # Restore unstripped deps (for cache).
 rm -fr "$DEPSDIR"

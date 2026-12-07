@@ -133,7 +133,7 @@ private:
 	QWidget* m_hero_container = nullptr;
 	/// ArnaSX2 PS Hub: the bar that switches the library between consoles (All / PS1 / PS2 / PS4 / PS5).
 	QWidget* m_hub_bar = nullptr;
-	QToolButton* m_hub_chips[5] = {};
+	QToolButton* m_hub_chips[7] = {};
 	QToolButton* m_hub_pkg = nullptr;
 	void updateHubCounts();
 	bool m_console_active = false;

@@ -13,6 +13,7 @@
 #include "common/Path.h"
 
 #include <QtCore/QFile>
+#include <QtCore/QFileInfo>
 #include <QtCore/QDir>
 #include <QtCore/QDateTime>
 #include <QtCore/QEvent>
@@ -68,6 +69,10 @@ namespace
 				return QStringLiteral("PS4");
 			case GameList::EntryType::PS5Game:
 				return QStringLiteral("PS5 · EXPERIMENTAL");
+			case GameList::EntryType::PS3Game:
+				return QStringLiteral("PS3");
+			case GameList::EntryType::PSPGame:
+				return QStringLiteral("PSP");
 			case GameList::EntryType::PS2Disc:
 			default:
 				return QStringLiteral("PS2");
@@ -257,7 +262,9 @@ void GameHeroWidget::setEntry(const GameList::Entry* entry, bool library_empty)
 	if (entry->is_favorite)
 		details.append(tr("★ Favourite"));
 	if (entry->type == GameList::EntryType::PS4Game && !PS4Tuning::HasSystemFiles())
-		details.append(tr("⚠ Import your PS4 system files first (PS4 && PS5 menu)"));
+		details.append(tr("⚠ Import your PS4 system files first (PS Hub menu)"));
+	if (entry->type == GameList::EntryType::PS3Game && !NextGenGames::PS3FirmwareInstalled())
+		details.append(tr("⚠ Install the PS3 system software first (PS Hub menu)"));
 	m_details->setText(details.join(QStringLiteral("   ")));
 
 	const QString cover_path = QString::fromStdString(GameList::GetCoverImagePathForEntry(entry));
@@ -265,14 +272,24 @@ void GameHeroWidget::setEntry(const GameList::Entry* entry, bool library_empty)
 	{
 		m_cover_path = cover_path;
 		m_cover = cover_path.isEmpty() ? QPixmap() : QPixmap(cover_path);
-		// PS4/PS5 games bring their own wide background picture.
+		// Games for the bundled engines bring their own wide background picture: a file in the game's
+		// folder, or for a game that is one file the copy ArnaSX2 keeps in its cache folder.
 		m_backdrop_source = QPixmap();
 		if (entry->IsNextGen())
 		{
-			for (const char* pic : {"sce_sys/pic1.png", "sce_sys/pic0.png"})
+			if (QFileInfo(path).isDir())
 			{
-				const QString p = QDir(path).filePath(QLatin1String(pic));
-				if (m_backdrop_source.isNull() && QFile::exists(p))
+				for (const char* pic : {"sce_sys/pic1.png", "sce_sys/pic0.png", "PS3_GAME/PIC1.PNG", "PIC1.PNG"})
+				{
+					const QString p = QDir(path).filePath(QLatin1String(pic));
+					if (m_backdrop_source.isNull() && QFile::exists(p))
+						m_backdrop_source = QPixmap(p);
+				}
+			}
+			else
+			{
+				const QString p = NextGenGames::ArtCachePath(path, "pic1");
+				if (QFile::exists(p))
 					m_backdrop_source = QPixmap(p);
 			}
 		}

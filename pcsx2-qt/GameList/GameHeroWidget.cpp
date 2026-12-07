@@ -217,7 +217,7 @@ void GameHeroWidget::setEntry(const GameList::Entry* entry, bool library_empty)
 		m_backdrop_source = QPixmap();
 		m_title_text = library_empty ? tr("Add your PlayStation games to get started") : tr("Pick a game");
 		m_details->setText(library_empty ?
-							   tr("One library for PS1, PS2, PS4 and PS5. Add the folder that holds your games and ArnaSX2 sorts them by console.") :
+							   tr("One library for PS1, PS2, PS3, PS4, PS5 and PSP. Add the folder that holds your games and ArnaSX sorts them by console.") :
 							   QString());
 		updateTitleElision();
 		update();

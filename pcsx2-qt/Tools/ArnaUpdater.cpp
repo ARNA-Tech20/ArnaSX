@@ -44,10 +44,13 @@ namespace
 {
 	constexpr const char* RELEASES_URL = "https://api.github.com/repos/ARNA-Tech20/ArnaSX2/releases?per_page=15";
 
+	// The program was called ArnaSX2 up to v1.0.45. Releases still carry zips under that name for
+	// those copies' updaters (see "Package zips" in windows_build_matrix.yml); this one asks for the
+	// new name.
 #if _M_SSE >= 0x501
-	constexpr const char* ASSET_NAME = "ArnaSX2-windows-x64.zip";
+	constexpr const char* ASSET_NAME = "ArnaSX-windows-x64.zip";
 #else
-	constexpr const char* ASSET_NAME = "ArnaSX2-windows-x64-sse4.zip";
+	constexpr const char* ASSET_NAME = "ArnaSX-windows-x64-sse4.zip";
 #endif
 
 	QString tr(const char* text) { return QCoreApplication::translate("ArnaUpdater", text); }
@@ -119,13 +122,13 @@ namespace
 				best = r;
 		}
 		if (!best)
-			*error = tr("No ArnaSX2 release was found.");
+			*error = tr("No ArnaSX release was found.");
 		return best;
 	}
 
 #ifdef _WIN32
 	/// Writes a PowerShell script that waits for this process to exit, unpacks the zip over the
-	/// install folder (user files are not in the zip, so they are kept) and starts ArnaSX2 again.
+	/// install folder (user files are not in the zip, so they are kept) and starts the program again.
 	bool StartInstaller(const QString& zip_path, QString* error)
 	{
 		const QString app_dir = QDir::toNativeSeparators(QCoreApplication::applicationDirPath());
@@ -143,11 +146,22 @@ namespace
 			"try {\r\n"
 			"  if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }\r\n"
 			"  Expand-Archive -LiteralPath $zip -DestinationPath $tmp -Force\r\n"
-			"  $src = Join-Path $tmp 'ArnaSX2'; if (-not (Test-Path $src)) { $src = $tmp }\r\n"
+			"  $src = Join-Path $tmp 'ArnaSX'\r\n"
+			"  if (-not (Test-Path $src)) { $src = Join-Path $tmp 'ArnaSX2' }\r\n"
+			"  if (-not (Test-Path $src)) { $src = $tmp }\r\n"
 			"  Copy-Item -Path (Join-Path $src '*') -Destination $dest -Recurse -Force\r\n"
+			// A copy that was installed as ArnaSX2 keeps ArnaSX2.exe, and its shortcuts point at it.
+			// The zip only brings ArnaSX.exe, so the program under its old name (and the one this
+			// update was started from, whatever it is called) is refreshed from it.
+			"  $new = Join-Path $dest 'ArnaSX.exe'\r\n"
+			"  if (Test-Path -LiteralPath $new) {\r\n"
+			"    foreach ($old in @(%4, (Join-Path $dest 'ArnaSX2.exe'))) {\r\n"
+			"      if ((Test-Path -LiteralPath $old) -and ((Split-Path -Leaf $old) -ne 'ArnaSX.exe')) { Copy-Item -LiteralPath $new -Destination $old -Force }\r\n"
+			"    }\r\n"
+			"  }\r\n"
 			"} catch {\r\n"
 			"  Add-Type -AssemblyName PresentationFramework\r\n"
-			"  [System.Windows.MessageBox]::Show(\"ArnaSX2 update failed: $($_.Exception.Message)\", 'ArnaSX2') | Out-Null\r\n"
+			"  [System.Windows.MessageBox]::Show(\"ArnaSX update failed: $($_.Exception.Message)\", 'ArnaSX') | Out-Null\r\n"
 			"}\r\n"
 			"Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue\r\n"
 			"Remove-Item $zip -Force -ErrorAction SilentlyContinue\r\n"
@@ -231,11 +245,11 @@ namespace
 #ifdef _WIN32
 		if (VMManager::HasValidVM())
 		{
-			QMessageBox::information(parent, tr("ArnaSX2 Update"), tr("Close the running game first, then try again."));
+			QMessageBox::information(parent, tr("ArnaSX Update"), tr("Close the running game first, then try again."));
 			return;
 		}
 		QtModalProgressCallback progress(parent);
-		progress.SetTitle(tr("ArnaSX2 Update").toUtf8().constData());
+		progress.SetTitle(tr("ArnaSX Update").toUtf8().constData());
 		progress.SetStatusText(tr("Downloading %1...").arg(rel.tag).toUtf8().constData());
 		progress.SetCancellable(true);
 		s32 status = 0;
@@ -243,15 +257,15 @@ namespace
 		if (!zip.has_value() || zip->size() < 1024 * 1024)
 		{
 			if (status != HTTPDownloader::HTTP_STATUS_CANCELLED)
-				QMessageBox::critical(parent, tr("ArnaSX2 Update"), tr("Download failed (status %1).").arg(status));
+				QMessageBox::critical(parent, tr("ArnaSX Update"), tr("Download failed (status %1).").arg(status));
 			return;
 		}
 		QString save_error;
-		const QString zip_path = SaveDownload(*zip, QStringLiteral("ArnaSX2-%1.zip").arg(rel.tag), &save_error);
+		const QString zip_path = SaveDownload(*zip, QStringLiteral("ArnaSX-%1.zip").arg(rel.tag), &save_error);
 		if (zip_path.isEmpty())
 		{
 			// Say why (usually a full drive), and offer the download page so the update is still reachable.
-			QMessageBox box(QMessageBox::Critical, tr("ArnaSX2 Update"),
+			QMessageBox box(QMessageBox::Critical, tr("ArnaSX Update"),
 				tr("The update was downloaded but could not be saved. Free up some disk space and try again."), QMessageBox::Close, parent);
 			box.setInformativeText(save_error);
 			QPushButton* page = box.addButton(tr("Open Download Page"), QMessageBox::ActionRole);
@@ -263,7 +277,7 @@ namespace
 		QString error;
 		if (!StartInstaller(zip_path, &error))
 		{
-			QMessageBox::critical(parent, tr("ArnaSX2 Update"), error);
+			QMessageBox::critical(parent, tr("ArnaSX Update"), error);
 			return;
 		}
 		QMetaObject::invokeMethod(g_main_window, "requestExit", Qt::QueuedConnection, Q_ARG(bool, false));
@@ -289,22 +303,22 @@ void ArnaUpdater::Check(QWidget* parent, bool user_requested)
 	if (!newest.has_value())
 	{
 		if (user_requested)
-			QMessageBox::warning(parent, tr("ArnaSX2 Update"), error);
+			QMessageBox::warning(parent, tr("ArnaSX Update"), error);
 		return;
 	}
 	if (newest->number <= current)
 	{
 		if (user_requested)
-			QMessageBox::information(parent, tr("ArnaSX2 Update"), tr("You have the newest version (v1.0.%1).").arg(current));
+			QMessageBox::information(parent, tr("ArnaSX Update"), tr("You have the newest version (v1.0.%1).").arg(current));
 		return;
 	}
 	if (!user_requested && Host::GetBaseIntSettingValue("ArnaSX2", "SkippedUpdate", 0) >= newest->number)
 		return;
 
 	QMessageBox box(parent);
-	box.setWindowTitle(tr("ArnaSX2 Update"));
+	box.setWindowTitle(tr("ArnaSX Update"));
 	box.setIcon(QMessageBox::Information);
-	box.setText(tr("<b>ArnaSX2 %1 is available.</b><br>You have %2.<br><br>Install it now? ArnaSX2 will close, update and start again. "
+	box.setText(tr("<b>ArnaSX %1 is available.</b><br>You have %2.<br><br>Install it now? ArnaSX will close, update and start again. "
 				   "Your settings, memory cards and save states are kept.")
 					.arg(newest->tag)
 					.arg(current > 0 ? QStringLiteral("v1.0.%1").arg(current) : tr("a local build")));

@@ -740,7 +740,7 @@ bool ArnaSaveImport::ImportIntoCard(const std::string& card_path, const SaveData
 		return false;
 	}
 
-	Console.WriteLnFmt("ArnaSX2: imported save {} ({} files, {} bytes) into {}", save.dir_name, save.files.size(),
+	Console.WriteLnFmt("ArnaSX: imported save {} ({} files, {} bytes) into {}", save.dir_name, save.files.size(),
 		save.TotalBytes(), card_path);
 	return true;
 }

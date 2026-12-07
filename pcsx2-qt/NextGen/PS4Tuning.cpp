@@ -713,7 +713,7 @@ namespace PS4Tuning
 			pad << QStringLiteral("touchpad_center = back");
 		const float dz = std::clamp(Host::GetBaseFloatSettingValue("Pad1", "Deadzone", 0.0f), 0.0f, 0.9f);
 		const int dz_value = std::clamp(static_cast<int>(dz * 127.0f), 1, 127);
-		QString ini = QStringLiteral("# ArnaSX2: written from your ArnaSX2 controller 1 setup each time a PS4 game starts.\n"
+		QString ini = QStringLiteral("# ArnaSX2: written from your ArnaSX controller 1 setup each time a PS4 game starts.\n"
 									 "# Delete this first line to keep your own changes.\n\n# Keyboard bindings\n");
 		ini += kb.join(QLatin1Char('\n')) + QStringLiteral("\n\n# Controller bindings\n") + pad.join(QLatin1Char('\n'));
 		ini += QStringLiteral("\n\nanalog_deadzone = leftjoystick, %1, 127\nanalog_deadzone = rightjoystick, %1, 127\n").arg(dz_value);
@@ -989,14 +989,14 @@ namespace PS4Tuning
 			{
 				d.headline = QStringLiteral("This PS3 disc image is still locked.");
 				d.advice = QStringLiteral("A copy of a PS3 disc is locked with that disc's own key. The PS3 engine opens it when the key file made "
-										  "while dumping your disc sits next to the image with the same name (Game.iso and Game.dkey). ArnaSX2 "
+										  "while dumping your disc sits next to the image with the same name (Game.iso and Game.dkey). ArnaSX "
 										  "does not supply keys.");
 			}
 			else if (reason.startsWith(QLatin1String("Failed to decrypt content")))
 			{
 				d.headline = QStringLiteral("This PS3 game is locked to a PlayStation account.");
 				d.advice = QStringLiteral("Games bought from the PlayStation Store need the licence from your own console. Add it in the PS3 engine "
-										  "(PS Hub menu > Open PS3 Engine). ArnaSX2 does not supply licences.");
+										  "(PS Hub menu > Open PS3 Engine). ArnaSX does not supply licences.");
 			}
 			else if (reason.startsWith(QLatin1String("Invalid")) || reason.startsWith(QLatin1String("Nothing to boot")))
 			{

@@ -95,7 +95,7 @@ void ProblemReport::Show(QWidget* parent, const QString& game_title, const QStri
 	dlg.setWindowTitle(tr("Report a Problem"));
 	dlg.resize(560, 420);
 	QVBoxLayout* root = new QVBoxLayout(&dlg);
-	QLabel* intro = new QLabel(tr("Tell us what went wrong. ArnaSX2 adds your version, PC, graphics settings and the end of "
+	QLabel* intro = new QLabel(tr("Tell us what went wrong. ArnaSX adds your version, PC, graphics settings and the end of "
 								  "its log, saves it all as a file, and opens a GitHub issue for you to attach it to."),
 		&dlg);
 	intro->setWordWrap(true);
@@ -132,7 +132,7 @@ void ProblemReport::Show(QWidget* parent, const QString& game_title, const QStri
 #endif
 	const QString renderer = QString::fromUtf8(Pcsx2Config::GSOptions::GetRendererName(EmuConfig.GS.Renderer));
 	const QString facts = QStringLiteral(
-		"| | |\n|---|---|\n| Game | %1 |\n| Problem | %2 |\n| ArnaSX2 | %3 (%4) |\n| PC | %5, %6 |\n| Renderer | %7, %8x resolution |\n")
+		"| | |\n|---|---|\n| Game | %1 |\n| Problem | %2 |\n| ArnaSX | %3 (%4) |\n| PC | %5, %6 |\n| Renderer | %7, %8x resolution |\n")
 							  .arg(game->text().isEmpty() ? QStringLiteral("-") : game->text(), kind->currentText(), version, cpu_build,
 								  QSysInfo::prettyProductName(), QSysInfo::currentCpuArchitecture(), renderer)
 							  .arg(EmuConfig.GS.UpscaleMultiplier);
@@ -141,11 +141,11 @@ void ProblemReport::Show(QWidget* parent, const QString& game_title, const QStri
 	QString dir = QStandardPaths::writableLocation(QStandardPaths::DesktopLocation);
 	if (dir.isEmpty() || !QDir(dir).exists())
 		dir = QString::fromStdString(EmuFolders::Logs);
-	const QString file_path = QDir(dir).filePath(QStringLiteral("ArnaSX2-report-%1.txt").arg(stamp));
+	const QString file_path = QDir(dir).filePath(QStringLiteral("ArnaSX-report-%1.txt").arg(stamp));
 	QFile out(file_path);
 	if (out.open(QIODevice::WriteOnly | QIODevice::Truncate))
 	{
-		out.write(QStringLiteral("ArnaSX2 problem report %1\n\n%2\nWhat happened:\n%3\n\n---- end of emulog.txt ----\n%4\n")
+		out.write(QStringLiteral("ArnaSX problem report %1\n\n%2\nWhat happened:\n%3\n\n---- end of emulog.txt ----\n%4\n")
 					  .arg(stamp, facts, what->toPlainText(), LogTail(400))
 					  .toUtf8());
 		// PS4/PS5 games run in their own emulators; their last run's output names the exact error.

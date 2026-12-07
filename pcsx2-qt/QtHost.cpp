@@ -1355,7 +1355,7 @@ bool QtHost::InitializeConfig()
 
 	if (!EmuFolders::SetResourcesDirectory())
 	{
-		QMessageBox::critical(nullptr, QStringLiteral("ArnaSX2"),
+		QMessageBox::critical(nullptr, QStringLiteral("ArnaSX"),
 			QStringLiteral("Resources directory is missing, your installation is incomplete."));
 		return false;
 	}
@@ -1364,7 +1364,7 @@ bool QtHost::InitializeConfig()
 	{
 		// no point translating, config isn't loaded
 		QMessageBox::critical(
-			nullptr, QStringLiteral("ArnaSX2"),
+			nullptr, QStringLiteral("ArnaSX"),
 			QStringLiteral("Failed to create data directory at path\n\n%1\n\n"
 						   "The error was: %2\n"
 						   "Please ensure this directory is writable. You can also try portable mode "
@@ -1388,7 +1388,7 @@ bool QtHost::InitializeConfig()
 	{
 		// If the config file doesn't exist, assume this is a new install and don't prompt to overwrite.
 		if (FileSystem::FileExists(s_base_settings_interface->GetFileName().c_str()) &&
-			QMessageBox::question(nullptr, QStringLiteral("ArnaSX2"),
+			QMessageBox::question(nullptr, QStringLiteral("ArnaSX"),
 				QStringLiteral("Settings failed to load, or are the incorrect version. Clicking Yes will reset all settings to defaults. "
 							   "Do you want to continue?")) != QMessageBox::Yes)
 		{
@@ -1404,7 +1404,7 @@ bool QtHost::InitializeConfig()
 		if (!s_base_settings_interface->Save(&error))
 		{
 			QMessageBox::critical(
-				nullptr, QStringLiteral("ArnaSX2"),
+				nullptr, QStringLiteral("ArnaSX"),
 				QStringLiteral(
 					"Failed to save configuration to\n\n%1\n\nThe error was: %2\n\nPlease ensure this directory is writable. You "
 					"can also try portable mode by creating portable.txt in the same directory you installed PCSX2 into.")
@@ -1430,7 +1430,7 @@ bool QtHost::InitializeConfig()
 		if (!s_base_settings_interface->Save(&error))
 		{
 			QMessageBox::critical(
-				nullptr, QStringLiteral("ArnaSX2"),
+				nullptr, QStringLiteral("ArnaSX"),
 				QStringLiteral(
 					"Failed to save secrets to\n\n%1\n\nThe error was: %2\n\nPlease ensure this directory is writable. You "
 					"can also try portable mode by creating portable.txt in the same directory you installed PCSX2 into.")
@@ -1562,7 +1562,7 @@ bool Host::RequestResetSettings(bool folders, bool core, bool controllers, bool 
 QString QtHost::GetAppNameAndVersion()
 {
 	// ArnaSX2 is a hub for PS1, PS2, PS4 and PS5 now; the PS2 part is based on PCSX2.
-	return QString("ArnaSX2 PS Hub %1").arg(BuildVersion::GitRev);
+	return QString("ArnaSX PS Hub %1").arg(BuildVersion::GitRev);
 }
 
 QString QtHost::GetAppConfigSuffix()

@@ -1,27 +1,27 @@
-<p align="center"><img src="branding/arnasx2_logo.png" alt="ArnaSX2" width="420"></p>
+<p align="center"><img src="branding/arnasx2_logo.png" alt="ArnaSX" width="420"></p>
 
-# ArnaSX2
+# ArnaSX
 
-**ArnaSX2** ialah versi PCSX2 (emulator PlayStation 2) oleh Ricky Azwan ([ARNA-Tech20](https://github.com/ARNA-Tech20)). Versi Android: [ArnaSX2-Android](https://github.com/ARNA-Tech20/ArnaSX2-Android).
+**ArnaSX** ialah versi PCSX2 (emulator PlayStation 2) oleh Ricky Azwan ([ARNA-Tech20](https://github.com/ARNA-Tech20)). Versi Android: [ArnaSX2-Android](https://github.com/ARNA-Tech20/ArnaSX2-Android).
 
 ## Apa yang berbeza dari PCSX2
 
-| Ciri | PCSX2 asal | ArnaSX2 |
+| Ciri | PCSX2 asal | ArnaSX |
 |---|---|---|
-| Rupa | Senarai/grid biasa | UI moden ala Lichii: panel "spotlight" (cover kabur, tajuk besar, butang **Play**), font Lexend, menu & butang bulat, tema **ArnaSX2 Night** |
+| Rupa | Senarai/grid biasa | UI moden ala Lichii: panel "spotlight" (cover kabur, tajuk besar, butang **Play**), font Lexend, menu & butang bulat, tema **ArnaSX Night** |
 | Main dari SD card / USB / HDD | Cakera dibaca dari storan semasa main | Seluruh cakera dimuat ke RAM bila game dibuka |
 | Patch 50/60 FPS | Hidupkan satu-satu | Automatik untuk ~950 game (Settings → Graphics → Display) |
 | Tukar ISO ke CHD | Perlu alat luar | **Tools → Convert ISO/CUE to CHD...** (chdman dari MAME disertakan) |
-| Fix per-game | GameDB rasmi sahaja | + `ArnaSX2GameFixes.yaml` untuk fix khas ArnaSX2 |
+| Fix per-game | GameDB rasmi sahaja | + `ArnaSX2GameFixes.yaml` untuk fix khas ArnaSX |
 | PC lama | – | Dua build: AVX2 (laju) dan SSE4 (PC lama) |
 | Kemas kini dari PCSX2 | – | Sync automatik mingguan dari PCSX2, kemudian build baharu |
-| Tetapan & BIOS | Documents\PCSX2 | Mod portable: bersebelahan `ArnaSX2.exe` |
+| Tetapan & BIOS | Documents\PCSX2 | Mod portable: bersebelahan `ArnaSX.exe` |
 
 ## Muat turun
 
 [Releases](https://github.com/ARNA-Tech20/ArnaSX2/releases/latest):
-- `ArnaSX2-windows-x64.zip` untuk kebanyakan PC (CPU dengan AVX2, sejak ~2013)
-- `ArnaSX2-windows-x64-sse4.zip` untuk PC lama tanpa AVX2
+- `ArnaSX-windows-x64.zip` untuk kebanyakan PC (CPU dengan AVX2, sejak ~2013)
+- `ArnaSX-windows-x64-sse4.zip` untuk PC lama tanpa AVX2
 
 BIOS PS2 dan game **tidak** disertakan. Gunakan BIOS yang anda dump sendiri.
 

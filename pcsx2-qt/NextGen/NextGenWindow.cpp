@@ -187,7 +187,7 @@ namespace
 		root->addWidget(ph);
 		QLabel* hint = new QLabel(!ps4 ? tr("Game patches are only available for PS4 games.") : patches.empty() ?
 									  tr("No community patches exist for this game yet.") :
-									  tr("Ticked by ArnaSX2: frame-rate, skip-intro and performance patches made for your game version. "
+									  tr("Ticked by ArnaSX: frame-rate, skip-intro and performance patches made for your game version. "
 										 "Patches for another version usually do nothing or can crash the game."),
 			&dlg);
 		hint->setWordWrap(true);
@@ -314,7 +314,7 @@ namespace
 			for (const PS4Tuning::Option& o : PS4Tuning::Options(ps5))
 			{
 				if (std::strcmp(o.key, fix) == 0)
-					advice = tr("ArnaSX2 has switched on \"%1\" for this game. Start it again.\n\n").arg(tr(o.label)) + advice;
+					advice = tr("ArnaSX has switched on \"%1\" for this game. Start it again.\n\n").arg(tr(o.label)) + advice;
 			}
 		}
 		QMessageBox box(g_main_window);
@@ -346,7 +346,7 @@ namespace
 		{
 			Q_UNUSED(parent);
 			// Kept when closed (hidden), so a game started from it still gets its play time recorded.
-			setWindowTitle(tr("PS Hub — ArnaSX2"));
+			setWindowTitle(tr("PS Hub — ArnaSX"));
 			setWindowIcon(QtHost::GetAppIcon());
 			resize(1180, 760);
 			setStyleSheet(QStringLiteral(
@@ -506,8 +506,8 @@ namespace
 			m_chip->setStyleSheet(QStringLiteral("background: %1; border-radius: 8px; padding: 4px 10px; font-weight: 700;").arg(QLatin1String(chip_colour)));
 			m_title->setText(g->title);
 			m_play->setText(s_running.pid > 0 && s_running.title_id == g->title_id ? tr("Running…") : tr("▶  Play"));
-			QString meta = QStringLiteral("%1   ·   %2").arg(g->title_id, ps5 ? tr("Runs in ArnaSX2's PS5 engine (KytyPS5; early: many games do not work yet)") :
-																				 tr("Runs in ArnaSX2's %1").arg(EngineName(g->platform)));
+			QString meta = QStringLiteral("%1   ·   %2").arg(g->title_id, ps5 ? tr("Runs in ArnaSX's PS5 engine (KytyPS5; early: many games do not work yet)") :
+																				 tr("Runs in ArnaSX's %1").arg(EngineName(g->platform)));
 			if (g->platform == Platform::PS3)
 			{
 				if (!PS3FirmwareInstalled())
@@ -627,12 +627,12 @@ bool NextGenWindow::IsGameFolder(const QString& path)
 
 void NextGenWindow::Play(QWidget* parent, const QString& game_dir)
 {
-	const QString caption = QStringLiteral("ArnaSX2");
+	const QString caption = QStringLiteral("ArnaSX");
 	const std::optional<Game> found = ReadGame(game_dir);
 	if (!found)
 	{
 		QMessageBox::critical(parent, caption,
-			QFileInfo(game_dir).isFile() ? tr("%1 is not a PSP game or a PS3 disc image that ArnaSX2 can read.").arg(game_dir) :
+			QFileInfo(game_dir).isFile() ? tr("%1 is not a PSP game or a PS3 disc image that ArnaSX can read.").arg(game_dir) :
 										   tr("%1 is not a PS3, PS4 or PS5 game folder (its game files are missing).").arg(game_dir));
 		return;
 	}
@@ -645,7 +645,7 @@ void NextGenWindow::Play(QWidget* parent, const QString& game_dir)
 	const QString exe = EmulatorPath(g.platform);
 	if (exe.isEmpty())
 	{
-		QMessageBox::critical(parent, caption, tr("ArnaSX2's %1 is missing. Reinstall ArnaSX2 from its GitHub release.").arg(EngineName(g.platform)));
+		QMessageBox::critical(parent, caption, tr("ArnaSX's %1 is missing. Reinstall ArnaSX from its GitHub release.").arg(EngineName(g.platform)));
 		return;
 	}
 	if (g.platform == Platform::PS3)
@@ -698,7 +698,7 @@ void NextGenWindow::Play(QWidget* parent, const QString& game_dir)
 		}
 		QString error;
 		if (!PS4Tuning::PrepareLaunch(g.title_id, g.app_version, &error, !NextGenGames::PS2ClassicDiscs(g.dir).isEmpty()))
-			QMessageBox::warning(parent, caption, tr("Starting without ArnaSX2's tuning: %1").arg(error));
+			QMessageBox::warning(parent, caption, tr("Starting without ArnaSX's tuning: %1").arg(error));
 	}
 	if (VMManager::HasValidVM())
 		QMessageBox::information(parent, caption, tr("A PS2 game is running too; close it for the best speed."));
@@ -720,7 +720,7 @@ void NextGenWindow::Play(QWidget* parent, const QString& game_dir)
 		QFile fresh(log);
 		if (fresh.open(QIODevice::WriteOnly | QIODevice::Truncate))
 		{
-			fresh.write(QStringLiteral("ArnaSX2 run of %1 [%2]\n%3 %4\n\n").arg(g.title, g.title_id, exe, args.join(QLatin1Char(' '))).toUtf8());
+			fresh.write(QStringLiteral("ArnaSX run of %1 [%2]\n%3 %4\n\n").arg(g.title, g.title_id, exe, args.join(QLatin1Char(' '))).toUtf8());
 			fresh.close();
 			proc.setStandardOutputFile(log, QIODevice::Append);
 			proc.setStandardErrorFile(log, QIODevice::Append);
@@ -757,7 +757,7 @@ namespace
 	/// Starts a console's engine with its own window and `args`. False (after telling the player) when it cannot.
 	bool StartEngineWindow(QWidget* parent, Platform platform, const QStringList& args)
 	{
-		const QString caption = QStringLiteral("ArnaSX2");
+		const QString caption = QStringLiteral("ArnaSX");
 		if (s_running.pid > 0 && PidRunning(s_running.pid))
 		{
 			QMessageBox::information(parent, caption, tr("%1 is still running. Close it first.").arg(s_running.title));
@@ -766,7 +766,7 @@ namespace
 		const QString exe = EmulatorPath(platform);
 		if (exe.isEmpty())
 		{
-			QMessageBox::critical(parent, caption, tr("ArnaSX2's %1 is missing. Reinstall ArnaSX2 from its GitHub release.").arg(EngineName(platform)));
+			QMessageBox::critical(parent, caption, tr("ArnaSX's %1 is missing. Reinstall ArnaSX from its GitHub release.").arg(EngineName(platform)));
 			return false;
 		}
 		QProcess proc;
@@ -786,12 +786,12 @@ namespace
 	void ShowEngineSettings(QWidget* parent, Platform platform)
 	{
 		const bool ps3 = platform == Platform::PS3;
-		QMessageBox box(QMessageBox::Information, QStringLiteral("ArnaSX2"),
+		QMessageBox box(QMessageBox::Information, QStringLiteral("ArnaSX"),
 			ps3 ? tr("PS3 games are set up in the PS3 engine's own window.") : tr("PSP games are set up in the PSP engine's own window."),
 			QMessageBox::NoButton, parent);
 		box.setInformativeText(ps3 ?
 			tr("Controllers are under Pads, graphics and speed under Configuration. For settings that apply to one game only, "
-			   "right-click the game in that window and choose Create Custom Configuration.\n\nGames you add in ArnaSX2 also "
+			   "right-click the game in that window and choose Create Custom Configuration.\n\nGames you add in ArnaSX also "
 			   "appear there once they have been started.") :
 			tr("Open the engine and choose Settings: Graphics for resolution and speed, Controls for your controller or keyboard. "
 			   "While a game is running, press Esc for the engine's menu (save states, settings for this game)."));
@@ -823,18 +823,18 @@ void NextGenWindow::ShowEngines(QWidget* parent)
 	const auto note = [&app](const char* file) {
 		QFile f(app.filePath(QLatin1String(file)));
 		if (!f.open(QIODevice::ReadOnly))
-			return tr("not included in this copy of ArnaSX2");
+			return tr("not included in this copy of ArnaSX");
 		return QString::fromUtf8(f.read(2048)).simplified();
 	};
 	QString text;
-	text += tr("<p><b>PS2</b>: ArnaSX2's own core, built on PCSX2 (GPL-3.0 or later).</p>");
+	text += tr("<p><b>PS2</b>: ArnaSX's own core, built on PCSX2 (GPL-3.0 or later).</p>");
 	text += tr("<p><b>PS1</b>: %1</p>").arg(note("ps1/pcsx_rearmed-license.txt").toHtmlEscaped());
 	text += tr("<p><b>PS3</b>: %1</p>").arg(note("ps3/ArnaSX2-bundled-license.txt").toHtmlEscaped());
 	text += tr("<p><b>PS4</b>: %1</p>").arg(note("ps4/ArnaSX2-bundled-license.txt").toHtmlEscaped());
 	text += tr("<p><b>PS5</b>: %1</p>").arg(note("ps5/ArnaSX2-bundled-license.txt").toHtmlEscaped());
 	text += tr("<p><b>PSP</b>: %1</p>").arg(note("psp/ArnaSX2-bundled-license.txt").toHtmlEscaped());
-	QMessageBox box(QMessageBox::Information, tr("Engines in ArnaSX2"),
-		tr("ArnaSX2 is one library and one set of menus for six consoles. Each console's games run in an engine made by "
+	QMessageBox box(QMessageBox::Information, tr("Engines in ArnaSX"),
+		tr("ArnaSX is one library and one set of menus for six consoles. Each console's games run in an engine made by "
 		   "the open-source project named below, bundled under that project's own licence."),
 		QMessageBox::Close, parent);
 	box.setTextFormat(Qt::RichText);
@@ -853,7 +853,7 @@ void NextGenWindow::InstallPS3Firmware(QWidget* parent)
 		box.setText(installed ? tr("The PS3 system software is installed. You can install a newer one over it.") :
 								tr("PS3 games need the console's system software, installed once."));
 		box.setInformativeText(tr(
-			"ArnaSX2 does not include it. It is a free download from the console maker's own website.\n\n"
+			"ArnaSX does not include it. It is a free download from the console maker's own website.\n\n"
 			"1. Press Get the File and download the PS3 update file (PS3UPDAT.PUP, about 200 MB).\n"
 			"2. Press Choose File and pick the PS3UPDAT.PUP you downloaded.\n"
 			"3. The PS3 engine opens and installs it, which takes a few minutes. Close the PS3 engine when it says it has finished."));
@@ -901,8 +901,8 @@ void NextGenWindow::ShowPackageHelp(QWidget* parent)
 	box.setInformativeText(tr(
 		"A .pkg is a packed installer. The PS4 and PS5 engines only run a game that has been unpacked into a folder "
 		"(with eboot.bin and a sce_sys folder inside).\n\n"
-		"Press Unpack Now and ArnaSX2 runs a PKG extractor tool on each file, puts the game (or its update) in the right "
-		"folder and adds it to your library. ArnaSX2 does not include the tool itself: you add one the first time.\n\n"
+		"Press Unpack Now and ArnaSX runs a PKG extractor tool on each file, puts the game (or its update) in the right "
+		"folder and adds it to your library. ArnaSX does not include the tool itself: you add one the first time.\n\n"
 		"This works for PS4 .pkg files. PS5 games must already be in folder form."));
 	if (!packages.isEmpty())
 		box.setDetailedText(packages.join(QLatin1Char('\n')));
@@ -938,9 +938,9 @@ namespace
 			QMessageBox box(parent);
 			box.setIcon(QMessageBox::Question);
 			box.setWindowTitle(tr("PKG extractor tool"));
-			box.setText(tr("To unpack .pkg files, ArnaSX2 needs a PKG extractor tool that you add once."));
+			box.setText(tr("To unpack .pkg files, ArnaSX needs a PKG extractor tool that you add once."));
 			box.setInformativeText(tr(
-				"ArnaSX2 does not include one. A tool that works the way ArnaSX2 expects is pkg_extractor from the shadPS4Plus "
+				"ArnaSX does not include one. A tool that works the way ArnaSX expects is pkg_extractor from the shadPS4Plus "
 				"project (any tool run as: tool <file.pkg> <output folder> will do).\n\n"
 				"1. Press Get the Tool and download the PKG extractor for Windows.\n"
 				"2. Unzip it somewhere it can stay.\n"
@@ -1150,7 +1150,7 @@ void NextGenWindow::ImportPS4SystemFiles(QWidget* parent)
 		return;
 	QString summary;
 	PS4Tuning::ImportSystemFiles(dir, &summary);
-	QMessageBox::information(parent, QStringLiteral("ArnaSX2"), summary);
+	QMessageBox::information(parent, QStringLiteral("ArnaSX"), summary);
 }
 
 QString NextGenWindow::PS2ClassicDiscToPlay(QWidget* parent, const QString& game_dir, const QString& title, bool* cancelled)
@@ -1165,10 +1165,10 @@ QString NextGenWindow::PS2ClassicDiscToPlay(QWidget* parent, const QString& game
 	if (Host::GetBaseBoolSettingValue("ArnaSX2", key.c_str(), false))
 		return discs.first();
 
-	QMessageBox box(QMessageBox::Information, QStringLiteral("ArnaSX2"),
+	QMessageBox box(QMessageBox::Information, QStringLiteral("ArnaSX"),
 		tr("%1 is a PS2 game in PS4 packaging.").arg(title), QMessageBox::NoButton, parent);
 	box.setInformativeText(tr("The PS4 version is the PS2 disc inside the console maker's own PS2 player, and the PS4 engine cannot run "
-							  "that player: it stops at the controller guide screen. ArnaSX2 will play the PS2 disc from this game with "
+							  "that player: it stops at the controller guide screen. ArnaSX will play the PS2 disc from this game with "
 							  "its PS2 engine instead.\n\nSaves made this way are PS2 memory card saves."));
 	QPushButton* ps2 = box.addButton(tr("Play with PS2 Engine"), QMessageBox::AcceptRole);
 	QPushButton* ps4 = box.addButton(tr("Try PS4 Engine Anyway"), QMessageBox::ActionRole);
@@ -1191,8 +1191,8 @@ void NextGenWindow::ImportPS5SystemFiles(QWidget* parent)
 {
 	if (!NextGenGames::EngineSupportsOption(NextGenGames::Platform::PS5, "--sys-modules-dir"))
 	{
-		QMessageBox::information(parent, QStringLiteral("ArnaSX2"),
-			tr("The PS5 engine in this copy of ArnaSX2 cannot use system modules yet. Update ArnaSX2 to get the newer PS5 engine."));
+		QMessageBox::information(parent, QStringLiteral("ArnaSX"),
+			tr("The PS5 engine in this copy of ArnaSX cannot use system modules yet. Update ArnaSX to get the newer PS5 engine."));
 		return;
 	}
 	const QString dir = QFileDialog::getExistingDirectory(parent, tr("Folder with the system modules dumped from your PS5"));
@@ -1205,7 +1205,7 @@ void NextGenWindow::ImportPS5SystemFiles(QWidget* parent)
 	if (copied > 0)
 		summary += tr("\n\nThe PS5 engine uses one of these only for a system library it does not have itself, so games that already "
 					  "work are not changed. This is new and has not been tried with real games yet.");
-	QMessageBox::information(parent, QStringLiteral("ArnaSX2"), summary);
+	QMessageBox::information(parent, QStringLiteral("ArnaSX"), summary);
 }
 
 void NextGenWindow::UpdatePS4Patches(QWidget* parent)
@@ -1214,7 +1214,7 @@ void NextGenWindow::UpdatePS4Patches(QWidget* parent)
 	QApplication::setOverrideCursor(Qt::WaitCursor);
 	PS4Tuning::UpdatePatches(&summary);
 	QApplication::restoreOverrideCursor();
-	QMessageBox::information(parent, QStringLiteral("ArnaSX2"), summary);
+	QMessageBox::information(parent, QStringLiteral("ArnaSX"), summary);
 }
 
 void NextGenWindow::RegisterWithGameList()

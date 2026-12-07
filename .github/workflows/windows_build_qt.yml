@@ -262,12 +262,12 @@ jobs:
           # The PS3 engine's own test programs are not needed to play games.
           if (Test-Path ./bin/ps3/test) { Remove-Item -Recurse -Force ./bin/ps3/test }
 
-      - name: Rename executable to ArnaSX2
+      - name: Rename executable to ArnaSX
         shell: pwsh
         run: |
           Get-ChildItem -Path ./bin -Filter "pcsx2-qt*.exe" | ForEach-Object {
-            # One emulator exe per build: always ArnaSX2.exe (the zip name says AVX2 or SSE4).
-            $new = 'ArnaSX2.exe'
+            # One emulator exe per build: always ArnaSX.exe (the zip name says AVX2 or SSE4).
+            $new = 'ArnaSX.exe'
             Rename-Item -Path $_.FullName -NewName $new
             Write-Host "Renamed $($_.Name) -> $new"
           }

@@ -1,4 +1,4 @@
-name: 🖥️ ArnaSX2 Windows Build
+name: 🖥️ ArnaSX Windows Build
 
 on:
   push:
@@ -87,24 +87,48 @@ jobs:
         if: ${{ needs.build_linux.result == 'success' }}
         run: |
           f=$(find dl-linux -name '*.AppImage' | head -n1)
-          [ -n "$f" ] && cp "$f" ArnaSX2-linux-x64.AppImage && chmod +x ArnaSX2-linux-x64.AppImage && ls -lh ArnaSX2-linux-x64.AppImage || echo "no AppImage"
+          [ -n "$f" ] && cp "$f" ArnaSX-linux-x64.AppImage && chmod +x ArnaSX-linux-x64.AppImage && ls -lh ArnaSX-linux-x64.AppImage || echo "no AppImage"
 
       - name: Package zips
         run: |
           set -e
           pack() {
-            local dl="$1" zipname="$2"
-            EXE=$(find "$dl" -maxdepth 3 -iname 'ArnaSX2*.exe' | head -n1)
-            if [ -z "$EXE" ]; then echo "ArnaSX2 exe not found in $dl"; find "$dl" -maxdepth 2; exit 1; fi
+            local dl="$1" zipname="$2" bridge="$3"
+            EXE=$(find "$dl" -maxdepth 3 -name 'ArnaSX.exe' | head -n1)
+            if [ -z "$EXE" ]; then echo "ArnaSX.exe not found in $dl"; find "$dl" -maxdepth 2; exit 1; fi
             SRC=$(dirname "$EXE")
             echo "Packing $SRC ($EXE) -> $zipname"
-            rm -rf out && mkdir -p out/ArnaSX2
-            cp -r "$SRC"/. out/ArnaSX2/
-            (cd out && zip -qr "../$zipname" ArnaSX2)
-            ls -lh "$zipname"
+            rm -rf out && mkdir -p out/ArnaSX
+            cp -r "$SRC"/. out/ArnaSX/
+            (cd out && zip -qr "../$zipname" ArnaSX)
+            # The bridge for copies installed under the old name, ArnaSX2 (v1.0.45 and older). Their
+            # updater looks for the old zip name, unpacks the old top folder name and then starts
+            # ArnaSX2.exe again. So: the same files in a folder with the old name, plus the program
+            # under its old name too. That restart then runs the new version, and shortcuts made for
+            # ArnaSX2.exe keep working. From there on the program updates itself with the new names.
+            mv out/ArnaSX out/ArnaSX2
+            cp out/ArnaSX2/ArnaSX.exe out/ArnaSX2/ArnaSX2.exe
+            (cd out && zip -qr "../$bridge" ArnaSX2)
+            rm -rf out
+            ls -lh "$zipname" "$bridge"
           }
-          pack dl-avx2 ArnaSX2-windows-x64.zip
-          pack dl-sse4 ArnaSX2-windows-x64-sse4.zip
+          pack dl-avx2 ArnaSX-windows-x64.zip ArnaSX2-windows-x64.zip
+          pack dl-sse4 ArnaSX-windows-x64-sse4.zip ArnaSX2-windows-x64-sse4.zip
+
+      # Copies installed under the old name (ArnaSX2) update through the bridge zips; a mistake there
+      # would strand them. This runs the old and the current update script against the zips' layout
+      # and stops the release when the result is not a working, up-to-date copy.
+      - name: Checkout the updater self-test
+        uses: actions/checkout@v7
+        with:
+          path: src
+          sparse-checkout: |
+            .github/workflows/scripts/updater-selftest
+            pcsx2-qt/Tools/ArnaUpdater.cpp
+          sparse-checkout-cone-mode: false
+
+      - name: Test that installed copies can update to this release
+        run: python3 src/.github/workflows/scripts/updater-selftest/selftest.py src ArnaSX-windows-x64.zip ArnaSX2-windows-x64.zip
 
       - name: Publish versioned release
         uses: softprops/action-gh-release@v3
@@ -113,34 +137,38 @@ jobs:
           token: ${{ secrets.RELEASE_TOKEN || github.token }}
           tag_name: v1.0.${{ github.run_number }}
           target_commitish: ${{ github.sha }}
-          name: ArnaSX2 v1.0.${{ github.run_number }}
+          name: ArnaSX v1.0.${{ github.run_number }}
           prerelease: false
           make_latest: true
           files: |
+            ArnaSX-windows-x64.zip
+            ArnaSX-windows-x64-sse4.zip
+            ArnaSX-linux-x64.AppImage
             ArnaSX2-windows-x64.zip
             ArnaSX2-windows-x64-sse4.zip
-            ArnaSX2-linux-x64.AppImage
           body: |
-            ArnaSX2: PCSX2 versi Ricky Azwan, build automatik dari commit ${{ github.sha }}.
+            ArnaSX (dahulu ArnaSX2): satu pustaka untuk game PS1, PS2, PS3, PS4, PS5 dan PSP, oleh Ricky Azwan. Build automatik dari commit ${{ github.sha }}.
 
             **Cara guna**
-            1. Muat turun `ArnaSX2-windows-x64.zip` dan ekstrak (boleh terus ke SD card / USB).
-            2. Buka `ArnaSX2.exe`.
+            1. Muat turun `ArnaSX-windows-x64.zip` dan ekstrak (boleh terus ke SD card / USB).
+            2. Buka `ArnaSX.exe`.
             3. Pilih fail BIOS PS2 yang anda dump sendiri dari konsol PS2 anda.
-            4. Tambah folder game (.iso / .chd) dan main.
+            4. Tambah folder game dan main.
+
+            **Sudah ada ArnaSX2?** Jangan muat turun apa-apa: buka ArnaSX2 dan tekan kemas kini. Fail `ArnaSX2-windows-x64*.zip` di bawah wujud hanya untuk kemas kini automatik itu.
 
             **Apa yang berbeza dari PCSX2**
             - Seluruh cakera dimuat ke RAM semasa game dibuka, jadi tiada lag bacaan dari SD card / HDD.
             - Patch 50/60 FPS diaktifkan automatik untuk game yang ada patch (~950 game).
             - Mod portable: tetapan, BIOS dan memory card disimpan bersebelahan .exe.
-            - Tema ArnaSX2 Night.
+            - Tema ArnaSX Night.
 
             **Pilih fail yang betul**
-            - `ArnaSX2-windows-x64.zip`: untuk kebanyakan PC (CPU dengan AVX2, sejak ~2013). Lebih laju.
-            - `ArnaSX2-windows-x64-sse4.zip`: untuk PC lama tanpa AVX2 (contoh Intel Core gen 1-3, AMD sebelum 2015).
+            - `ArnaSX-windows-x64.zip`: untuk kebanyakan PC (CPU dengan AVX2, sejak ~2013). Lebih laju.
+            - `ArnaSX-windows-x64-sse4.zip`: untuk PC lama tanpa AVX2 (contoh Intel Core gen 1-3, AMD sebelum 2015).
             Perlukan Windows 10/11 64-bit.
-            - `ArnaSX2-linux-x64.AppImage`: untuk Linux dan Steam Deck (mod Desktop). Jadikan boleh-laksana (chmod +x) dan buka.
-            Berasaskan PCSX2 (https://github.com/PCSX2/pcsx2), lesen GPL-3.0.
+            - `ArnaSX-linux-x64.AppImage`: untuk Linux dan Steam Deck (mod Desktop). Jadikan boleh-laksana (chmod +x) dan buka.
+            Teras PS2 berasaskan PCSX2 (https://github.com/PCSX2/pcsx2), lesen GPL-3.0. Enjin konsol lain dan lesennya: menu PS Hub > Engines and Credits.
 
       - name: Update the fixed "latest" download links
         uses: softprops/action-gh-release@v3
@@ -148,14 +176,16 @@ jobs:
           # A personal access token (secret RELEASE_TOKEN) when set; GitHub's built-in token otherwise.
           token: ${{ secrets.RELEASE_TOKEN || github.token }}
           tag_name: latest
-          name: ArnaSX2 (latest build)
+          name: ArnaSX (latest build)
           prerelease: false
           make_latest: false
           overwrite_files: true
           files: |
+            ArnaSX-windows-x64.zip
+            ArnaSX-windows-x64-sse4.zip
+            ArnaSX-linux-x64.AppImage
             ArnaSX2-windows-x64.zip
             ArnaSX2-windows-x64-sse4.zip
-            ArnaSX2-linux-x64.AppImage
           body: |
             Pautan tetap ke build terkini. Nota versi penuh: https://github.com/${{ github.repository }}/releases/tag/v1.0.${{ github.run_number }}
 

@@ -2,7 +2,7 @@
 Version=1.0
 Terminal=false
 Type=Application
-Name=ArnaSX2
+Name=ArnaSX
 StartupWMClass=pcsx2-qt
 GenericName=PS2 and PS1 Emulator
 Comment=Sony PlayStation 2 emulator

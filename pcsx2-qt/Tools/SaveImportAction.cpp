@@ -70,7 +70,7 @@ void SaveImportAction::Run(QWidget* parent)
 	if (cards.isEmpty())
 	{
 		QMessageBox::information(parent, tr("Import PS2 Save"),
-			tr("No memory cards found. Start any game once so ArnaSX2 creates one, then try again."));
+			tr("No memory cards found. Start any game once so ArnaSX creates one, then try again."));
 		return;
 	}
 	const QString slot1 = QString::fromStdString(Host::GetBaseStringSettingValue("MemoryCards", "Slot1_Filename", "Mcd001.ps2"));

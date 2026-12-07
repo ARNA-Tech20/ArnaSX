@@ -701,7 +701,7 @@ namespace QtUtils
 				link_file = Path::ToNativePath(fmt::format("{}/{}.lnk", directory_utf8, clean_name));
 			else
 			{
-				const std::string pcsx2_start_menu_dir = Path::ToNativePath(fmt::format("{}/ArnaSX2", directory_utf8));
+				const std::string pcsx2_start_menu_dir = Path::ToNativePath(fmt::format("{}/ArnaSX", directory_utf8));
 				if (!FileSystem::EnsureDirectoryExists(pcsx2_start_menu_dir.c_str(), false))
 				{
 					QMessageBox::critical(parent, tr_msg("Failed to create shortcut"), tr_msg("Could not create start menu directory."), QMessageBox::StandardButton::Ok, QMessageBox::StandardButton::Ok);
@@ -804,7 +804,7 @@ namespace QtUtils
 		}
 
 		// Set the description (shown as the shortcut's tooltip)
-		const std::wstring description = tr_msg("ArnaSX2 PS Hub").toStdWString();
+		const std::wstring description = tr_msg("ArnaSX PS Hub").toStdWString();
 		res = pShellLink->SetDescription(description.c_str());
 		if (FAILED(res))
 		{
@@ -921,7 +921,7 @@ namespace QtUtils
 			else
 			{
 				// Copy the ArnaSX2 icon
-				icon_name = "ArnaSX2";
+				icon_name = "ArnaSX";
 				const std::string icon_dest = fmt::format("{}/icons/hicolor/512x512/apps/", QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation).toStdString());
 				const std::string icon_path_dest = fmt::format("{}/{}.png", icon_dest, icon_name);
 				if (FileSystem::EnsureDirectoryExists(icon_dest.c_str(), true))
@@ -964,10 +964,10 @@ namespace QtUtils
 			final_args + "\n" +
 			"Name=" +
 			name + "\n" +
-			"GenericName=ArnaSX2 PS Hub\n"
+			"GenericName=ArnaSX PS Hub\n"
 			"Icon=" +
 			icon_name + "\n" +
-			"Comment=Start this game in ArnaSX2\n"
+			"Comment=Start this game in ArnaSX\n"
 			"Keywords=game;emulator;\n"
 			"Categories=Game;Emulator;\n";
 		std::string_view sv(file_content);

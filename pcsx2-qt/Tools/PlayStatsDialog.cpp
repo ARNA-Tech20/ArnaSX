@@ -186,7 +186,7 @@ void PlayStatsDialog::Show(QWidget* parent)
 	root->addWidget(new DailyChart(std::move(chart), &dlg));
 	if (log.empty())
 	{
-		QLabel* note = new QLabel(tr("The daily chart starts counting from this version of ArnaSX2."), &dlg);
+		QLabel* note = new QLabel(tr("The daily chart starts counting from this version of ArnaSX."), &dlg);
 		note->setEnabled(false);
 		root->addWidget(note);
 	}

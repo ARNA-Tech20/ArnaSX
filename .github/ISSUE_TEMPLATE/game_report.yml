@@ -1,5 +1,5 @@
 name: 🎮 Game report
-description: A game that is slow, glitchy, crashes, or whose 60 FPS patch misbehaves in ArnaSX2 (PC (Windows)).
+description: A game that is slow, glitchy, crashes, or whose 60 FPS patch misbehaves in ArnaSX (PC (Windows)).
 title: "[Game] "
 labels: ["game-report"]
 body:
@@ -48,7 +48,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: ArnaSX2 version and renderer
+      label: ArnaSX version and renderer
       description: From About; renderer from Settings > Graphics.
       placeholder: 1.0.3, Vulkan
     validations:

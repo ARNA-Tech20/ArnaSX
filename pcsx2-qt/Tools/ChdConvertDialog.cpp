@@ -86,7 +86,7 @@ ChdConvertDialog::ChdConvertDialog(QWidget* parent)
 
 	if (chdmanPath().isEmpty())
 	{
-		m_status->setText(tr("chdman was not found next to ArnaSX2. Download the full ArnaSX2 zip from the Releases page."));
+		m_status->setText(tr("chdman was not found next to ArnaSX. Download the full ArnaSX zip from the Releases page."));
 		m_start->setEnabled(false);
 		m_add->setEnabled(false);
 	}

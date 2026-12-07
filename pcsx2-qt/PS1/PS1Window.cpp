@@ -143,7 +143,7 @@ bool PS1Window::Launch(QWidget* parent, const std::string& path, const std::stri
 	if (!FileSystem::FileExists(core.c_str()))
 	{
 		QMessageBox::critical(parent, tr("PS1"),
-			tr("The PS1 engine is missing:\n%1\n\nReinstall ArnaSX2 from its GitHub release to get it back.")
+			tr("The PS1 engine is missing:\n%1\n\nReinstall ArnaSX from its GitHub release to get it back.")
 				.arg(QString::fromStdString(core)));
 		return false;
 	}
@@ -196,7 +196,7 @@ PS1Window::PS1Window(std::string serial, const QString& title)
 {
 	setAttribute(Qt::WA_DeleteOnClose);
 	setAttribute(Qt::WA_OpaquePaintEvent);
-	setWindowTitle(tr("%1 — ArnaSX2 PS1").arg(title));
+	setWindowTitle(tr("%1 — ArnaSX PS1").arg(title));
 	setWindowIcon(QtHost::GetAppIcon());
 	setFocusPolicy(Qt::StrongFocus);
 	resize(960, 720);

@@ -1179,7 +1179,7 @@ void GameDatabase::loadArnaOverlay()
 		mergeOverlayEntry(StringUtil::toLower(std::string(n.key().str, n.key().len)), n);
 		count++;
 	}
-	Console.WriteLnFmt("GameDB: applied {} ArnaSX2 per-game fix entries.", count);
+	Console.WriteLnFmt("GameDB: applied {} ArnaSX per-game fix entries.", count);
 }
 
 void GameDatabase::ensureLoaded()

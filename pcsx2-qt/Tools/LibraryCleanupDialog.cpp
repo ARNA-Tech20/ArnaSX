@@ -156,7 +156,7 @@ void LibraryCleanupDialog::Show(QWidget* parent, void (*rescan)())
 			return;
 		if (ChdConvertDialog::chdmanPath().isEmpty())
 		{
-			QMessageBox::critical(&dlg, tr("Clean Up Library"), tr("chdman is missing; reinstall ArnaSX2 from its GitHub release."));
+			QMessageBox::critical(&dlg, tr("Clean Up Library"), tr("chdman is missing; reinstall ArnaSX from its GitHub release."));
 			return;
 		}
 		ChdConvertDialog* conv = new ChdConvertDialog(&dlg);

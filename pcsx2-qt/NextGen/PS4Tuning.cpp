@@ -775,7 +775,8 @@ namespace PS4Tuning
 			o.push_back({"BasicGraphics", "Basic graphics features (if Safe graphics was not enough)",
 				"Stops the PS5 engine using the newer, optional features of your graphics card and uses its simpler "
 				"methods instead. Try it with Safe graphics when the graphics driver still crashes. Slower, and a few "
-				"effects can look different.",
+				"effects can look different: anything a game draws with a geometry shader (often particles, grass or "
+				"trails) is left out.",
 				false});
 			o.push_back({"AccurateTextures", "Accurate textures",
 				"Fixes missing textures and wrong transparency in some games. Slower.", false});
@@ -1003,7 +1004,8 @@ namespace PS4Tuning
 				(driver_says.isEmpty() ? QString() : QStringLiteral("The driver's own explanation: %1\n\n").arg(driver_says)) +
 					QStringLiteral("The card had memory to spare, so its driver crashed or took too long. Update the graphics driver. In Game "
 								   "Settings, Safe graphics and then Basic graphics features make the game easier on the driver. If it "
-								   "still happens with both ticked, send a report: this needs a fix in the PS5 engine."),
+								   "still happens with both ticked, send a report with the whole log: its last lines name the shaders "
+								   "the game had just built, which is where a fix in the PS5 engine starts."),
 				ps5 ? "SafeGraphics" : nullptr};
 		}
 		for (const Marker& m : gpu)

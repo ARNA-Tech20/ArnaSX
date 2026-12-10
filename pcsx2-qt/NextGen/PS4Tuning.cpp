@@ -779,6 +779,11 @@ namespace PS4Tuning
 				"effects can look different: anything a game draws with a geometry shader (often particles, grass or "
 				"trails) is left out.",
 				false});
+			o.push_back({"GeometryTask", "Draw geometry effects another way (new, for AMD cards)",
+				"Brings back what a game draws with a geometry shader (black squares on cars, missing grass or "
+				"particles) by running that work in a separate step the AMD driver handles. Works with or without "
+				"Basic graphics. New: if the graphics driver crashes with it, untick it.",
+				false});
 			o.push_back({"AccurateTextures", "Accurate textures",
 				"Fixes missing textures and wrong transparency in some games. Slower.", false});
 			o.push_back({"HiddenObjects", "Hide what should be hidden",
@@ -829,7 +834,8 @@ namespace PS4Tuning
 		// Newer options go only to an engine that knows them: an engine stops on one it does not know.
 		using NextGenGames::EngineSupportsOption;
 		using NextGenGames::Platform;
-		return PS5ArgumentsFor(title_id, HostCpuIsAmd(), IsWindowsHost(), EngineSupportsOption(Platform::PS5, "--basic-gpu-features")) +
+		return PS5ArgumentsFor(title_id, HostCpuIsAmd(), IsWindowsHost(), EngineSupportsOption(Platform::PS5, "--basic-gpu-features"),
+				   EngineSupportsOption(Platform::PS5, "--geometry-task")) +
 			   PS5SystemModuleArguments(EngineSupportsOption(Platform::PS5, "--sys-modules-dir"));
 	}
 
@@ -841,7 +847,7 @@ namespace PS4Tuning
 		return fix_option;
 	}
 
-	QStringList PS5ArgumentsFor(const QString& title_id, bool host_is_amd, bool windows, bool arna_engine)
+	QStringList PS5ArgumentsFor(const QString& title_id, bool host_is_amd, bool windows, bool arna_engine, bool geometry_task_engine)
 	{
 		const std::vector<Option> options = OptionsFor(true, host_is_amd, windows);
 		const auto on = [&](const char* key) { return GetOptionWith(title_id, options, key); };
@@ -878,6 +884,9 @@ namespace PS4Tuning
 		// An option of ArnaSX2's own engine build only; the official build stops on an option it does not know.
 		if (arna_engine && on("BasicGraphics"))
 			args << QStringLiteral("--basic-gpu-features");
+		// Only an engine from 69941f3 on knows it.
+		if (geometry_task_engine && on("GeometryTask"))
+			args << QStringLiteral("--geometry-task");
 		if (on("AccurateTextures"))
 			args << QStringLiteral("--sync-raw-image-buffers");
 		if (on("HiddenObjects"))

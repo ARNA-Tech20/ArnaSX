@@ -133,7 +133,8 @@ namespace PS4Tuning
 	/// full screen, shader cache, no splash/notice screens, plus the game's profile.
 	QStringList PS5Arguments(const QString& title_id);
 	/// The same, for a given CPU kind (exposed for tests).
-	QStringList PS5ArgumentsFor(const QString& title_id, bool host_is_amd, bool windows, bool arna_engine = true);
+	QStringList PS5ArgumentsFor(const QString& title_id, bool host_is_amd, bool windows, bool arna_engine = true,
+		bool geometry_task_engine = true);
 
 	/// The switch to turn on for a crash whose usual fix (`fix_option`) is already on for this game:
 	/// the next step up, or `fix_option` itself when there is none. Null stays null.

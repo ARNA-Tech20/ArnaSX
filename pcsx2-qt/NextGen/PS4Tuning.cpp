@@ -1090,6 +1090,36 @@ namespace PS4Tuning
 				"Update your graphics driver.", nullptr},
 			{"No suitable Vulkan", "No suitable Vulkan", "No graphics card that supports Vulkan was found.", "Update your graphics driver.", nullptr},
 		};
+		// ArnaSX's PS5 engine build ends a failure report with how much memory Windows had left to hand out
+		// (RAM plus paging file), and says when that was nearly none. Running out of it makes whatever asked
+		// next fail, usually the graphics driver, so it is checked before the graphics errors it causes.
+		if (ps5)
+		{
+			static const QRegularExpression left_of(QStringLiteral(R"(Windows has (\d+) MB left to hand out of (\d+) MB)"));
+			qsizetype at = find_last(QStringLiteral("Host memory is nearly used up"));
+			if (at < 0)
+				at = find_last(QStringLiteral("Windows could not provide"));
+			if (at >= 0)
+			{
+				QString numbers;
+				for (qsizetype i = std::max<qsizetype>(0, at - 2); i < lines.size() && i <= at + 2; i++)
+				{
+					const QRegularExpressionMatch m = left_of.match(lines[i]);
+					if (m.hasMatch())
+						numbers = QStringLiteral(" (%1 MB left of %2 MB)").arg(m.captured(1), m.captured(2));
+				}
+				qsizetype from = find_last(QStringLiteral("--- Fatal Error ---"));
+				if (from < 0)
+					from = find_last(QStringLiteral("--- Error ---"));
+				return {true, QStringLiteral("Windows ran out of memory to give the game%1.").arg(numbers),
+					context(from >= 0 && from < at ? from : std::max<qsizetype>(0, at - 2), 6),
+					QStringLiteral("This is the PC's memory (RAM plus the Windows paging file), not a fault in the game. Close other "
+								   "programs first; browsers and launchers hold a lot. If the paging file was set to a small fixed size, "
+								   "set it back to \"System managed size\" (Windows Settings > System > About > Advanced system settings > "
+								   "Performance > Advanced > Virtual memory), restart the PC and try again. No game setting changes this."),
+					nullptr};
+			}
+		}
 		// ArnaSX2's PS5 engine build says how full the graphics card's memory was when its driver gave up
 		// ("Memory heap 0 (graphics card): 7900 MB used of 8000 MB"). A full card is a different problem
 		// from a driver that crashed with room to spare, and no setting fixes it.

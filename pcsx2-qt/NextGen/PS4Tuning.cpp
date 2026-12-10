@@ -1171,8 +1171,23 @@ namespace PS4Tuning
 			}
 			at = find_last(QStringLiteral("--- Guest fault context ---"));
 			if (at >= 0)
+			{
+				// The engine counts the AMD-only instructions it had to run without having prepared for them.
+				// Each of those can overwrite a few of the game's own values on Windows, so a crash after
+				// any of them is not something a setting can fix.
+				static const QString marker = QStringLiteral("instruction traps the loader had not prepared for:");
+				const qsizetype traps_at = find_last(marker);
+				if (traps_at > at)
+				{
+					const QString& line = lines[traps_at];
+					if (line.mid(line.indexOf(marker) + marker.size()).trimmed().toULongLong() > 0)
+						return {true, QStringLiteral("The game crashed after running AMD-only instructions the PS5 engine was not prepared for."),
+							context(at, 3),
+							QStringLiteral("No setting fixes this one. Send a report: the log names each place, which is what a fix needs.")};
+				}
 				return {true, QStringLiteral("The game itself crashed (it read or ran memory it should not have)."), context(at, 3),
 					QStringLiteral("In Game Settings, tick Crash protection, and Intel CPU fix if your CPU is not AMD. If it still crashes, send a report.")};
+			}
 		}
 		else
 		{

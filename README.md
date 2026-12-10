@@ -19,7 +19,7 @@
 
 ## Muat turun
 
-[Releases](https://github.com/ARNA-Tech20/ArnaSX2/releases/latest):
+[Releases](https://github.com/ARNA-Tech20/ArnaSX/releases/latest):
 - `ArnaSX-windows-x64.zip` untuk kebanyakan PC (CPU dengan AVX2, sejak ~2013)
 - `ArnaSX-windows-x64-sse4.zip` untuk PC lama tanpa AVX2
 

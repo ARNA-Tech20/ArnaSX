@@ -42,7 +42,7 @@
 
 namespace
 {
-	constexpr const char* RELEASES_URL = "https://api.github.com/repos/ARNA-Tech20/ArnaSX2/releases?per_page=15";
+	constexpr const char* RELEASES_URL = "https://api.github.com/repos/ARNA-Tech20/ArnaSX/releases?per_page=15";
 
 	// The program was called ArnaSX2 up to v1.0.45. Releases still carry zips under that name for
 	// those copies' updaters (see "Package zips" in windows_build_matrix.yml); this one asks for the
@@ -271,7 +271,7 @@ namespace
 			QPushButton* page = box.addButton(tr("Open Download Page"), QMessageBox::ActionRole);
 			box.exec();
 			if (box.clickedButton() == page)
-				QtUtils::OpenURL(parent, QUrl(QStringLiteral("https://github.com/ARNA-Tech20/ArnaSX2/releases/tag/") + rel.tag));
+				QtUtils::OpenURL(parent, QUrl(QStringLiteral("https://github.com/ARNA-Tech20/ArnaSX/releases/tag/") + rel.tag));
 			return;
 		}
 		QString error;
@@ -282,7 +282,7 @@ namespace
 		}
 		QMetaObject::invokeMethod(g_main_window, "requestExit", Qt::QueuedConnection, Q_ARG(bool, false));
 #else
-		QtUtils::OpenURL(parent, QUrl(QStringLiteral("https://github.com/ARNA-Tech20/ArnaSX2/releases/tag/") + rel.tag));
+		QtUtils::OpenURL(parent, QUrl(QStringLiteral("https://github.com/ARNA-Tech20/ArnaSX/releases/tag/") + rel.tag));
 #endif
 	}
 } // namespace

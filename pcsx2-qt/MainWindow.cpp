@@ -2496,7 +2496,7 @@ void MainWindow::onAboutActionTriggered()
 
 void MainWindow::checkForUpdates(bool display_message, bool force_check)
 {
-	// ArnaSX2: updates come from github.com/ARNA-Tech20/ArnaSX2 releases, never from official PCSX2.
+	// ArnaSX2: updates come from github.com/ARNA-Tech20/ArnaSX releases, never from official PCSX2.
 	if (!AutoUpdaterDialog::isSupported())
 	{
 		ArnaUpdater::Check(this, display_message);

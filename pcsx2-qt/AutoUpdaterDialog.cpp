@@ -98,7 +98,7 @@ AutoUpdaterDialog::~AutoUpdaterDialog() = default;
 bool AutoUpdaterDialog::isSupported()
 {
 	// ArnaSX2: the upstream updater would replace ArnaSX2 with official PCSX2, so it is always off.
-	// New ArnaSX2 versions are published as GitHub releases on ARNA-Tech20/ArnaSX2.
+	// New ArnaSX2 versions are published as GitHub releases on ARNA-Tech20/ArnaSX.
 	return false;
 }
 

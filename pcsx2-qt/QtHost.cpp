@@ -2146,7 +2146,7 @@ void QtHost::PrintCommandLineVersion()
 {
 	InitializeEarlyConsole();
 	std::fprintf(stderr, "%s\n", (GetAppNameAndVersion() + GetAppConfigSuffix()).toUtf8().constData());
-	std::fprintf(stderr, "https://github.com/ARNA-Tech20/ArnaSX2 (based on PCSX2, https://pcsx2.net/)\n");
+	std::fprintf(stderr, "https://github.com/ARNA-Tech20/ArnaSX (based on PCSX2, https://pcsx2.net/)\n");
 	std::fprintf(stderr, "\n");
 }
 

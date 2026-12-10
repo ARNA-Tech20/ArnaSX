@@ -46,7 +46,7 @@ namespace
 {
 	QString tr(const char* text) { return QCoreApplication::translate("ProblemReport", text); }
 
-	constexpr const char* ISSUES_URL = "https://github.com/ARNA-Tech20/ArnaSX2/issues/new";
+	constexpr const char* ISSUES_URL = "https://github.com/ARNA-Tech20/ArnaSX/issues/new";
 
 	QString LogTail(int max_lines)
 	{

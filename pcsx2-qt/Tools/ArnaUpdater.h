@@ -5,7 +5,7 @@
 
 class QWidget;
 
-/// ArnaSX2: checks github.com/ARNA-Tech20/ArnaSX2 for a newer v1.0.N release and installs it
+/// ArnaSX2: checks github.com/ARNA-Tech20/ArnaSX for a newer v1.0.N release and installs it
 /// (Windows: download the matching zip, unpack it over this folder once ArnaSX2 has closed, restart).
 namespace ArnaUpdater
 {

@@ -931,6 +931,28 @@ namespace PS4Tuning
 		return lines.mid(std::max<qsizetype>(0, lines.size() - max_lines)).join(QLatin1Char('\n'));
 	}
 
+	QString NewestFrameCapture(NextGenGames::Platform platform, const QDateTime& since)
+	{
+		QDir dir;
+		QStringList filter;
+		if (platform == NextGenGames::Platform::PS5)
+		{
+			dir.setPath(QDir(NextGenGames::WorkingDirectory(platform)).filePath(QStringLiteral("_FrameCapture")));
+			filter << QStringLiteral("*.zip");
+		}
+		else if (platform == NextGenGames::Platform::PS4)
+		{
+			dir.setPath(QDir(UserDir()).filePath(QStringLiteral("captures")));
+			filter << QStringLiteral("frame_*.zip");
+		}
+		else
+		{
+			return {};
+		}
+		const QFileInfoList files = dir.entryInfoList(filter, QDir::Files, QDir::Time); // newest first
+		return (files.isEmpty() || files.first().lastModified() < since) ? QString() : files.first().absoluteFilePath();
+	}
+
 	QString RunLogTail(NextGenGames::Platform platform, int max_lines)
 	{
 		QString out = FileTail(RunLogPath(platform), max_lines);
@@ -1058,7 +1080,10 @@ namespace PS4Tuning
 	Diagnosis DiagnoseLog(bool ps5, const QString& log_text)
 	{
 		Diagnosis d;
-		const QStringList lines = log_text.split(QLatin1Char('\n'));
+		// The engines leave out a draw or dispatch they cannot do and name the reason ("... skipped: ...").
+		// The game went on after those lines, so whatever they quote is not why it stopped.
+		QStringList lines = log_text.split(QLatin1Char('\n'));
+		lines.removeIf([](const QString& line) { return line.contains(QLatin1String(" skipped: ")); });
 		const auto find_last = [&lines](const QString& needle) {
 			for (qsizetype i = lines.size() - 1; i >= 0; i--)
 			{

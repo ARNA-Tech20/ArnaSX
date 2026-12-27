@@ -18,6 +18,7 @@
 #include "MainWindow.h"
 
 #include <QtCore/QCoreApplication>
+#include <QtCore/QDateTime>
 #include <QtCore/QDir>
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QPointer>
@@ -259,6 +260,7 @@ namespace
 		QString title_id, title, dir;
 		Platform platform = Platform::PS4;
 		QElapsedTimer time;
+		QDateTime started;
 		QTimer* poll = nullptr;
 	};
 	Running s_running;
@@ -281,6 +283,27 @@ namespace
 		return env;
 	}
 
+	/// The player pressed Ctrl+F9 during the game: point at the file, which is what a report about a
+	/// broken picture needs.
+	void OfferFrameCapture()
+	{
+		const QString file = PS4Tuning::NewestFrameCapture(s_running.platform, s_running.started);
+		if (file.isEmpty())
+			return;
+		QMessageBox box(g_main_window);
+		box.setIcon(QMessageBox::Information);
+		box.setWindowTitle(tr("Frame capture"));
+		box.setText(tr("A frame capture of %1 was saved.").arg(s_running.title));
+		box.setInformativeText(tr("It lists what the graphics card did in three frames, with small pictures of each step, so a broken "
+								  "picture can be traced to its cause. It holds no game files. Send this file with your report:\n\n%1")
+				.arg(QDir::toNativeSeparators(file)));
+		QPushButton* show = box.addButton(tr("Show File"), QMessageBox::AcceptRole);
+		box.addButton(QMessageBox::Close);
+		box.exec();
+		if (box.clickedButton() == show)
+			QtUtils::ShowInFileExplorer(g_main_window, QFileInfo(file));
+	}
+
 	void PollRunning()
 	{
 		if (s_running.pid <= 0 || PidRunning(s_running.pid))
@@ -299,7 +322,10 @@ namespace
 		// and offer the next step, instead of the game just vanishing.
 		const PS4Tuning::Diagnosis why = PS4Tuning::DiagnoseRun(s_running.platform, PS4Tuning::RunLogTail(s_running.platform, 400));
 		if (!why.crashed)
+		{
+			OfferFrameCapture();
 			return;
+		}
 		// When one of the game's compatibility switches addresses this error and it is off, turn it on,
 		// so trying again is the only thing left to do.
 		// When the first switch is already on and the crash is the same, the next one up is tried.
@@ -331,6 +357,7 @@ namespace
 		box.addButton(QMessageBox::Close);
 		box.exec();
 		const QString dir = s_running.dir;
+		OfferFrameCapture();
 		if (firmware && box.clickedButton() == firmware)
 			NextGenWindow::InstallPS3Firmware(g_main_window);
 		else if (box.clickedButton() == settings)
@@ -528,6 +555,8 @@ namespace
 				if (!PS4Tuning::HasSystemFiles())
 					meta += tr("\n⚠ PS4 system files not imported yet: many games need them (Game Folders > Import PS4 System Files).");
 			}
+			if (ps5 || g->platform == Platform::PS4)
+				meta += tr("\nBroken picture? Press Ctrl+F9 in the game once: ArnaSX saves a frame capture to send with a report.");
 			m_meta->setText(meta);
 		}
 
@@ -738,6 +767,7 @@ void NextGenWindow::Play(QWidget* parent, const QString& game_dir)
 	s_running.dir = g.dir;
 	s_running.platform = g.platform;
 	s_running.time.start();
+	s_running.started = QDateTime::currentDateTime();
 	if (!s_running.poll)
 	{
 		s_running.poll = new QTimer(qApp);

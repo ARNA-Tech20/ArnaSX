@@ -5,6 +5,7 @@
 
 #include "NextGenGames.h"
 
+#include <QtCore/QDateTime>
 #include <QtCore/QString>
 #include <QtCore/QStringList>
 
@@ -115,6 +116,9 @@ namespace PS4Tuning
 	/// engine's own RPCS3.log, for PSP the log ArnaSX2 asks the engine to write (EngineLogPath).
 	QString RunLogPath(NextGenGames::Platform platform);
 	QString RunLogTail(NextGenGames::Platform platform, int max_lines);
+
+	/// The newest frame capture (Ctrl+F9 in a PS4 or PS5 game) written since @p since, empty when none.
+	QString NewestFrameCapture(NextGenGames::Platform platform, const QDateTime& since);
 	Diagnosis DiagnoseRun(NextGenGames::Platform platform, const QString& log_text);
 	/// PSP: the file the engine is told to write its log to (a windowed program prints nothing that
 	/// ArnaSX2 could capture). Empty for the other consoles.

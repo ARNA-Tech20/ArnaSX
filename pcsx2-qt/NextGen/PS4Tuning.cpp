@@ -964,6 +964,7 @@ namespace PS4Tuning
 		add(draws, "kind of drawing", "kinds of drawing");
 		add(dispatches, "kind of effect or calculation", "kinds of effect or calculation");
 		add(textures, "texture", "textures");
+		add(commands, "graphics command", "graphics commands");
 		if (parts.size() < 2)
 			return parts.join(QString());
 		const QString last = parts.takeLast();
@@ -977,7 +978,8 @@ namespace PS4Tuning
 			"\\b((?:[a-z]+ shader 0x[0-9a-f]+(?: \\(permutation\\))?|"
 			"(?:Indexed draw|Indirect draw|Draw)(?: with vertex shader [^:]*)?|"
 			"(?:Indirect dispatch|Dispatch)(?: of (?:the program at|shader) 0x[0-9a-f]+)?|"
-			"Texture of an image heap)) skipped: ([^\\x1b\\r\\n]*)"));
+			"Texture of an image heap|"
+			"GPU command(?: \\w+)? \\(?0x[0-9a-f]+\\)?|GPU register \\w+ 0x[0-9a-f]+)) skipped: ([^\\x1b\\r\\n]*)"));
 		SkippedWork work;
 		for (const QStringView line : QStringView(log_text).split(QLatin1Char('\n')))
 		{
@@ -991,7 +993,11 @@ namespace PS4Tuning
 			if (work.lines.contains(text))
 				continue;
 			work.lines << text;
-			if (what.startsWith(QLatin1String("Texture")))
+			if (what.startsWith(QLatin1String("GPU command")))
+				work.commands++;
+			else if (what.startsWith(QLatin1String("GPU register")))
+				work.registers++;
+			else if (what.startsWith(QLatin1String("Texture")))
 				work.textures++;
 			else if (what.contains(QLatin1String("ispatch")))
 				work.dispatches++;
@@ -1033,7 +1039,8 @@ namespace PS4Tuning
 
 	bool IsNewSkippedWork(const QString& title_id, const SkippedWork& work)
 	{
-		if (work.IsEmpty())
+		// An unknown register often does not change the picture. It is listed, but not worth a message.
+		if (work.shaders + work.draws + work.dispatches + work.textures + work.commands == 0)
 			return false;
 		const std::string key = "SkippedWork_" + title_id.toStdString();
 		QStringList known = QString::fromStdString(Host::GetBaseStringSettingValue(SECTION, key.c_str(), "")).split(QLatin1Char(','), Qt::SkipEmptyParts);
@@ -1041,7 +1048,7 @@ namespace PS4Tuning
 		for (const QString& line : work.lines)
 		{
 			// Addresses differ from run to run; the reason and the kind of work do not.
-			static const QRegularExpression address(QStringLiteral("the program at 0x[0-9a-f]+"));
+			static const QRegularExpression address(QStringLiteral("(the program at|header|value) 0x[0-9a-f]+"));
 			const QByteArray text = QString(line).replace(address, QStringLiteral("a program")).toUtf8();
 			const QString id = QString::number(qChecksum(text), 16) + QString::number(text.size(), 16);
 			if (known.contains(id))

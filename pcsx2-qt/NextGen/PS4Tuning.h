@@ -129,6 +129,8 @@ namespace PS4Tuning
 		int draws = 0;
 		int dispatches = 0; // compute work: lighting, effects, moving data around
 		int textures = 0;
+		int commands = 0; // GPU commands the engine does not know
+		int registers = 0; // GPU settings it does not know, only listed
 		QStringList lines; // "<what> skipped: <why>", each once
 
 		bool IsEmpty() const { return lines.isEmpty(); }

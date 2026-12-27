@@ -120,6 +120,27 @@ namespace PS4Tuning
 	/// The newest frame capture (Ctrl+F9 in a PS4 or PS5 game) written since @p since, empty when none.
 	QString NewestFrameCapture(NextGenGames::Platform platform, const QDateTime& since);
 	Diagnosis DiagnoseRun(NextGenGames::Platform platform, const QString& log_text);
+
+	/// What a PS4 or PS5 game asked for that the engine does not support yet. The engine leaves it out
+	/// and the game goes on, so this is why parts of a picture can be missing.
+	struct SkippedWork
+	{
+		int shaders = 0;
+		int draws = 0;
+		int dispatches = 0; // compute work: lighting, effects, moving data around
+		int textures = 0;
+		QStringList lines; // "<what> skipped: <why>", each once
+
+		bool IsEmpty() const { return lines.isEmpty(); }
+		/// "2 shaders and 1 draw"
+		QString Summary() const;
+	};
+	SkippedWork FindSkippedWork(const QString& log_text);
+	/// The same for the whole log of the run that started at @p since, not only its end.
+	SkippedWork RunSkippedWork(NextGenGames::Platform platform, const QDateTime& since);
+	/// True when @p work holds something the player has not been told about for this game yet, and
+	/// remembers it, so that the same message does not come back after every session.
+	bool IsNewSkippedWork(const QString& title_id, const SkippedWork& work);
 	/// PSP: the file the engine is told to write its log to (a windowed program prints nothing that
 	/// ArnaSX2 could capture). Empty for the other consoles.
 	QString EngineLogPath(NextGenGames::Platform platform);

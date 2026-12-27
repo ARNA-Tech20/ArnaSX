@@ -161,6 +161,14 @@ void ProblemReport::Show(QWidget* parent, const QString& game_title, const QStri
 			const QString tail = PS4Tuning::RunLogTail(platform, 300);
 			if (!tail.isEmpty())
 				out.write(QStringLiteral("\n---- last %1 run ----\n%2\n").arg(NextGenGames::EngineName(platform), tail).toUtf8());
+			// The reasons are listed when they first come up, which can be long before the end of the log.
+			const PS4Tuning::SkippedWork skipped = PS4Tuning::RunSkippedWork(platform, {});
+			if (!skipped.IsEmpty())
+			{
+				out.write(QStringLiteral("\n---- left out by the %1 ----\n%2\n")
+							  .arg(NextGenGames::EngineName(platform), skipped.lines.join(QLatin1Char('\n')))
+							  .toUtf8());
+			}
 		}
 		out.close();
 	}

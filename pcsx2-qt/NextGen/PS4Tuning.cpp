@@ -953,6 +953,112 @@ namespace PS4Tuning
 		return (files.isEmpty() || files.first().lastModified() < since) ? QString() : files.first().absoluteFilePath();
 	}
 
+	QString SkippedWork::Summary() const
+	{
+		QStringList parts;
+		const auto add = [&parts](int count, const char* one, const char* many) {
+			if (count > 0)
+				parts << QStringLiteral("%1 %2").arg(count).arg(QLatin1String(count == 1 ? one : many));
+		};
+		add(shaders, "shader", "shaders");
+		add(draws, "kind of drawing", "kinds of drawing");
+		add(dispatches, "kind of effect or calculation", "kinds of effect or calculation");
+		add(textures, "texture", "textures");
+		if (parts.size() < 2)
+			return parts.join(QString());
+		const QString last = parts.takeLast();
+		return parts.join(QStringLiteral(", ")) + QStringLiteral(" and ") + last;
+	}
+
+	SkippedWork FindSkippedWork(const QString& log_text)
+	{
+		// Only the engines' own wording counts: other lines of the log use the word "skipped" as well.
+		static const QRegularExpression skipped(QStringLiteral(
+			"\\b((?:[a-z]+ shader 0x[0-9a-f]+(?: \\(permutation\\))?|"
+			"(?:Indexed draw|Indirect draw|Draw)(?: with vertex shader [^:]*)?|"
+			"(?:Indirect dispatch|Dispatch)(?: of (?:the program at|shader) 0x[0-9a-f]+)?|"
+			"Texture of an image heap)) skipped: ([^\\x1b\\r\\n]*)"));
+		SkippedWork work;
+		for (const QStringView line : QStringView(log_text).split(QLatin1Char('\n')))
+		{
+			if (!line.contains(QLatin1String(" skipped: ")))
+				continue;
+			const QRegularExpressionMatch m = skipped.match(line.toString());
+			if (!m.hasMatch())
+				continue;
+			const QString what = m.captured(1);
+			const QString text = QStringLiteral("%1 skipped: %2").arg(what, m.captured(2).trimmed());
+			if (work.lines.contains(text))
+				continue;
+			work.lines << text;
+			if (what.startsWith(QLatin1String("Texture")))
+				work.textures++;
+			else if (what.contains(QLatin1String("ispatch")))
+				work.dispatches++;
+			else if (what.startsWith(QLatin1String("Draw")) || what.startsWith(QLatin1String("Ind")))
+				work.draws++;
+			else
+				work.shaders++;
+		}
+		return work;
+	}
+
+	SkippedWork RunSkippedWork(NextGenGames::Platform platform, const QDateTime& since)
+	{
+		if (platform != NextGenGames::Platform::PS4 && platform != NextGenGames::Platform::PS5)
+			return {};
+		QStringList paths{RunLogPath(platform)};
+		if (platform == NextGenGames::Platform::PS4)
+			paths << QDir(UserDir()).filePath(QStringLiteral("log/shad_log.txt"));
+		QByteArray found;
+		for (const QString& path : paths)
+		{
+			QFile file(path);
+			// One second of grace: some file systems keep whole or even seconds only.
+			if (path.isEmpty() || (since.isValid() && QFileInfo(path).lastModified() < since.addSecs(-2)) || !file.open(QIODevice::ReadOnly))
+				continue;
+			// The reasons are listed once, when they first come up, which can be long before the end.
+			constexpr qint64 MAX_READ = 256 * 1024 * 1024;
+			while (!file.atEnd() && file.pos() < MAX_READ)
+			{
+				const QByteArray line = file.readLine(64 * 1024);
+				if (line.isEmpty())
+					break;
+				if (line.contains(" skipped: "))
+					found += line.endsWith('\n') ? line : line + '\n';
+			}
+		}
+		return FindSkippedWork(QString::fromUtf8(found));
+	}
+
+	bool IsNewSkippedWork(const QString& title_id, const SkippedWork& work)
+	{
+		if (work.IsEmpty())
+			return false;
+		const std::string key = "SkippedWork_" + title_id.toStdString();
+		QStringList known = QString::fromStdString(Host::GetBaseStringSettingValue(SECTION, key.c_str(), "")).split(QLatin1Char(','), Qt::SkipEmptyParts);
+		bool changed = false;
+		for (const QString& line : work.lines)
+		{
+			// Addresses differ from run to run; the reason and the kind of work do not.
+			static const QRegularExpression address(QStringLiteral("the program at 0x[0-9a-f]+"));
+			const QByteArray text = QString(line).replace(address, QStringLiteral("a program")).toUtf8();
+			const QString id = QString::number(qChecksum(text), 16) + QString::number(text.size(), 16);
+			if (known.contains(id))
+				continue;
+			known << id;
+			changed = true;
+		}
+		if (!changed)
+			return false;
+		constexpr qsizetype MAX_KNOWN = 512;
+		if (known.size() > MAX_KNOWN)
+			known = known.mid(known.size() - MAX_KNOWN);
+		Host::SetBaseStringSettingValue(SECTION, key.c_str(), known.join(QLatin1Char(',')).toStdString().c_str());
+		Host::CommitBaseSettingChanges();
+		return true;
+	}
+
 	QString RunLogTail(NextGenGames::Platform platform, int max_lines)
 	{
 		QString out = FileTail(RunLogPath(platform), max_lines);

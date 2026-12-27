@@ -304,6 +304,34 @@ namespace
 			QtUtils::ShowInFileExplorer(g_main_window, QFileInfo(file));
 	}
 
+	/// The engine left out something the game wanted drawn: say so once, since the only other sign is
+	/// a picture with parts missing.
+	void ExplainSkippedWork(const PS4Tuning::SkippedWork& skipped)
+	{
+		QMessageBox box(g_main_window);
+		box.setIcon(QMessageBox::Information);
+		box.setWindowTitle(tr("Parts of the picture were left out"));
+		box.setText(tr("%1 asked for something the %2 cannot do yet, so it was left out: %3.")
+				.arg(s_running.title, NextGenGames::EngineName(s_running.platform), skipped.Summary()));
+		box.setInformativeText(tr("The game went on, but black tiles, missing objects or missing effects can come from this. It is not "
+								  "a fault in your PC. Sending a report helps to get it added; when you see the problem, press Ctrl+F9 "
+								  "in the game first and attach the file that makes.\n\n"
+								  "This message comes back for this game only when something new is left out."));
+		box.setDetailedText(skipped.lines.join(QLatin1Char('\n')));
+		QPushButton* report = box.addButton(tr("Report a Problem"), QMessageBox::ActionRole);
+		QPushButton* log = box.addButton(tr("Open Log"), QMessageBox::ActionRole);
+		QPushButton* close = box.addButton(QMessageBox::Close);
+		box.setDefaultButton(close);
+		box.setEscapeButton(close);
+		const Platform platform = s_running.platform;
+		const QString title = s_running.title, title_id = s_running.title_id;
+		box.exec();
+		if (box.clickedButton() == report)
+			ProblemReport::Show(g_main_window, title, title_id);
+		else if (box.clickedButton() == log)
+			QtUtils::OpenURL(g_main_window, QUrl::fromLocalFile(PS4Tuning::RunLogPath(platform)));
+	}
+
 	void PollRunning()
 	{
 		if (s_running.pid <= 0 || PidRunning(s_running.pid))
@@ -321,9 +349,13 @@ namespace
 		// When the emulator's own output shows it stopped on an error, say what it was in plain words
 		// and offer the next step, instead of the game just vanishing.
 		const PS4Tuning::Diagnosis why = PS4Tuning::DiagnoseRun(s_running.platform, PS4Tuning::RunLogTail(s_running.platform, 400));
+		const PS4Tuning::SkippedWork skipped = PS4Tuning::RunSkippedWork(s_running.platform, s_running.started);
+		const bool explain_skipped = PS4Tuning::IsNewSkippedWork(s_running.title_id, skipped);
 		if (!why.crashed)
 		{
 			OfferFrameCapture();
+			if (explain_skipped)
+				ExplainSkippedWork(skipped);
 			return;
 		}
 		// When one of the game's compatibility switches addresses this error and it is off, turn it on,
@@ -348,7 +380,9 @@ namespace
 		box.setWindowTitle(tr("%1 stopped").arg(s_running.title));
 		box.setText(why.headline);
 		box.setInformativeText(advice);
-		box.setDetailedText(why.detail);
+		box.setDetailedText(skipped.IsEmpty() ? why.detail :
+												why.detail + tr("\n\nLeft out earlier because the engine cannot do it yet:\n") +
+													skipped.lines.join(QLatin1Char('\n')));
 		QPushButton* settings = box.addButton(tr("Game Settings"), QMessageBox::ActionRole);
 		QPushButton* firmware = (s_running.platform == Platform::PS3 && why.headline.contains(QLatin1String("system software"))) ?
 									box.addButton(tr("Install PS3 System Software"), QMessageBox::AcceptRole) :

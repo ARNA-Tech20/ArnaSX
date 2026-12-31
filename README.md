@@ -1,3 +1,9 @@
+# ArnaSX untuk Xbox
+
+Cawangan ini ialah versi Xbox (Developer Mode). Baca [XBOX.md](XBOX.md). Bacaan asal XBSX2 di bawah.
+
+---
+
 # XBSX2
 
 <p align="center">

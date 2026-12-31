@@ -137,7 +137,7 @@ bool CubebAudioStream::Initialize(const char* driver_name, const char* device_na
 	wil::unique_couninitialize_call uninit(hr == S_OK);
 #endif
 
-	int rv = cubeb_init(&m_context, "XBSX2", (driver_name && *driver_name) ? driver_name : nullptr);
+	int rv = cubeb_init(&m_context, "ArnaSX", (driver_name && *driver_name) ? driver_name : nullptr);
 	if (rv != CUBEB_OK)
 	{
 		Error::SetStringFmt(error, "Could not initialize cubeb context: {}", GetCubebErrorString(rv));
@@ -347,7 +347,7 @@ std::vector<AudioStream::DeviceInfo> AudioStream::GetCubebOutputDevices(const ch
 #endif
 
 	cubeb* context;
-	int rv = cubeb_init(&context, "XBSX2", (driver && *driver) ? driver : nullptr);
+	int rv = cubeb_init(&context, "ArnaSX", (driver && *driver) ? driver : nullptr);
 	if (rv != CUBEB_OK)
 	{
 		ERROR_LOG("cubeb_init() failed: {}", GetCubebErrorString(rv));

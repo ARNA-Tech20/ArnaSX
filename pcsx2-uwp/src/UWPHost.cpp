@@ -830,7 +830,7 @@ bool UWPHost::ConfirmSettingsReset()
 		return false;
 	bool done = false;
 	bool confirmed = false;
-	QueueMessage("XBSX2",
+	QueueMessage("ArnaSX",
 		"Settings failed to load, or are the incorrect version. Clicking Yes will reset all settings to defaults. Do you want to continue?",
 		{TRANSLATE_STR("Achievements", "Yes"), TRANSLATE_STR("Achievements", "No")}, 1, 1, [&done, &confirmed](s32 choice) {
 			confirmed = choice == 0;

@@ -41,7 +41,7 @@ static bool InitializeSDLAudio(Error* error)
 #if !defined(WINRT_XBOX)
 	SDL_SetHint("SDL_AUDIO_DEVICE_APP_NAME", "PCSX2");
 #else
-	SDL_SetHint("SDL_AUDIO_DEVICE_APP_NAME", "XBSX2");
+	SDL_SetHint("SDL_AUDIO_DEVICE_APP_NAME", "ArnaSX");
 #endif
 
 	// May as well keep it alive until the process exits.

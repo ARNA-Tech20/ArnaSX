@@ -3808,7 +3808,7 @@ void Achievements::RAIntegration::InitializeRAIntegration(void* main_window_hand
 #if !defined(WINRT_XBOX)
 	RA_InitClient((HWND)main_window_handle, "PCSX2", BuildVersion::GitTag);
 #else
-	RA_InitClient((HWND)main_window_handle, "XBSX2", BuildVersion::GitTag);
+	RA_InitClient((HWND)main_window_handle, "ArnaSX", BuildVersion::GitTag);
 #endif
 	RA_SetUserAgentDetail(Host::GetHTTPUserAgent().c_str());
 

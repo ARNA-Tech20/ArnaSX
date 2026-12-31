@@ -7,7 +7,7 @@
 // recompile each object file using it when said information is updated.
 namespace BuildVersion
 {
-	// XBSX2 app version.
+	// ArnaSX for Xbox version.
 	extern const char* AppVersion;
 
 	// Upstream PCSX2 version this build is based on.

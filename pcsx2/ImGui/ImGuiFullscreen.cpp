@@ -3366,7 +3366,27 @@ void ImGuiFullscreen::DrawToast()
 
 void ImGuiFullscreen::SetTheme(std::string_view theme)
 {
-	if (theme == "Dark")
+	if (theme == "ArnaNight")
+	{
+		// ArnaSX's own theme: midnight indigo with an amber accent, as in the PC version.
+		UIBackgroundColor = HEX_TO_IMVEC4(0x141622, 0xff);
+		UIBackgroundTextColor = HEX_TO_IMVEC4(0xeceff4, 0xff);
+		UIBackgroundLineColor = HEX_TO_IMVEC4(0x3a3f5c, 0xff);
+		UIBackgroundHighlightColor = HEX_TO_IMVEC4(0x2a2e47, 0xff);
+		UIPopupBackgroundColor = HEX_TO_IMVEC4(0x1b1e2e, 0xf5);
+		UIPrimaryColor = HEX_TO_IMVEC4(0x1f2234, 0xff);
+		UIPrimaryLightColor = HEX_TO_IMVEC4(0x3a3f5c, 0xff);
+		UIPrimaryDarkColor = HEX_TO_IMVEC4(0x0c0d15, 0xff);
+		UIPrimaryTextColor = HEX_TO_IMVEC4(0xeceff4, 0xff);
+		UIDisabledColor = HEX_TO_IMVEC4(0x767c94, 0xff);
+		UITextHighlightColor = HEX_TO_IMVEC4(0xffc860, 0xff);
+		UIPrimaryLineColor = HEX_TO_IMVEC4(0xf5a524, 0xff);
+		UISecondaryColor = HEX_TO_IMVEC4(0x8a5a0c, 0xff);
+		UISecondaryStrongColor = HEX_TO_IMVEC4(0xf5a524, 0xff);
+		UISecondaryWeakColor = HEX_TO_IMVEC4(0x4a3510, 0xff);
+		UISecondaryTextColor = HEX_TO_IMVEC4(0xffffff, 0xff);
+	}
+	else if (theme == "Dark")
 	{
 		UIBackgroundColor = HEX_TO_IMVEC4(0x212121, 0xff);
 		UIBackgroundTextColor = HEX_TO_IMVEC4(0xffffff, 0xff);

@@ -144,4 +144,4 @@ CMakeSettings.json
 /packages
 /findstr_CLI.bat
 /findstr_CLI(1).bat
-!/pcsx2-uwp/pcsx2-uwp_TemporaryKey.pfx
+/pcsx2-uwp/*.pfx

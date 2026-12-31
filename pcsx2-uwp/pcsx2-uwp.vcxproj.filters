@@ -61,9 +61,6 @@
     <None Include="packages.config">
       <Filter>Package</Filter>
     </None>
-    <None Include="pcsx2-uwp_TemporaryKey.pfx">
-      <Filter>Package</Filter>
-    </None>
     <None Include="PropertySheet.props">
       <Filter>Package</Filter>
     </None>

@@ -24,7 +24,7 @@ void InputRecordingFile::setEmulatorVersion()
 #if !defined(WINRT_XBOX)
 	snprintf(m_header.m_emulatorVersion, sizeof(m_header.m_emulatorVersion), "PCSX2-%s", BuildVersion::GitRev);
 #else
-	snprintf(m_header.m_emulatorVersion, sizeof(m_header.m_emulatorVersion), "XBSX2-%s", BuildVersion::GitRev);
+	snprintf(m_header.m_emulatorVersion, sizeof(m_header.m_emulatorVersion), "ArnaSX-%s", BuildVersion::GitRev);
 #endif
 }
 

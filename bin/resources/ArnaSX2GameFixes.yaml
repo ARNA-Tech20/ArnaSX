@@ -1,0 +1,22 @@
+# ArnaSX2 per-game fixes
+# =======================
+# Loaded AFTER the official PCSX2 GameIndex.yaml. Each entry is keyed by the disc serial and uses the
+# exact same fields as GameIndex.yaml (gameFixes, speedHacks, gsHWFixes, roundModes, clampModes, patches...).
+#
+# How entries combine with the official database (see GameDatabase::mergeOverlayEntry):
+#   - name / region / compat: kept from the official entry unless set here.
+#   - roundModes / clampModes: the value here wins; unset ones keep the official value.
+#   - gameFixes: added to the official list.
+#   - speedHacks / gsHWFixes: a value here replaces the official value for the same key; others are kept.
+#   - patches / dynaPatches: added; for the same CRC the patch here wins.
+#
+# Only add an entry after testing it on real hardware, and say on which device it was tested.
+# Report slow or broken games with the "Game report" form in this repository's Issues tab.
+#
+# Example (commented out, not a real fix):
+# SLUS-00000:
+#   gsHWFixes:
+#     autoFlush: 1 # Fixes missing bloom. Tested: Galaxy Tab S6 / Ryzen 5 5600, ArnaSX2 1.0.x
+#   speedHacks:
+#     mvuFlag: 0
+{}

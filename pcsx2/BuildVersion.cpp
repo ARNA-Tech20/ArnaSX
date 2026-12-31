@@ -5,8 +5,8 @@
 
 namespace BuildVersion
 {
-	// XBSX2 app version.
-	const char* AppVersion = "2.0.9.2";
+	// ArnaSX for Xbox version. The build replaces it (.github/workflows/xbox.yml).
+	const char* AppVersion = "1.0.0";
 
 	// Upstream PCSX2 version this build is based on.
 	const char* Pcsx2BaseVersion = "2.8.2";

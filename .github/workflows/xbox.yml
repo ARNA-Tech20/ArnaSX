@@ -1,0 +1,127 @@
+name: ArnaSX Xbox Build
+
+# ArnaSX for Xbox Series X|S in Developer Mode: a UWP package. Published as a prerelease, which the
+# updater of the PC version skips.
+
+on:
+  push:
+    branches:
+      - xbox
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: arnasx-xbox
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: "UWP AVX2"
+    runs-on: windows-2025
+    timeout-minutes: 150
+    env:
+      POWERSHELL_TELEMETRY_OPTOUT: 1
+      APP_VERSION: 1.0.${{ github.run_number }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Set the version
+        shell: pwsh
+        run: |
+          $p = "pcsx2-uwp\Package.appxmanifest"
+          $text = [IO.File]::ReadAllText($p)
+          $text = $text.Replace('Version="1.0.0.0"', 'Version="' + $env:APP_VERSION + '.0"')
+          [IO.File]::WriteAllText($p, $text)
+          if (([xml]$text).Package.Identity.Version -ne "$env:APP_VERSION.0") { throw "version not set" }
+          $p = "pcsx2\BuildVersion.cpp"
+          $text = [IO.File]::ReadAllText($p)
+          if (-not $text.Contains('AppVersion = "1.0.0"')) { throw "AppVersion not found" }
+          [IO.File]::WriteAllText($p, $text.Replace('AppVersion = "1.0.0"', 'AppVersion = "' + $env:APP_VERSION + '"'))
+
+      # Developer Mode installs a package signed with any certificate. A new one is made for every
+      # build and never leaves the runner, so there is no key to keep in the repository.
+      - name: Make the test certificate
+        shell: pwsh
+        run: |
+          $cert = New-SelfSignedCertificate -Type Custom -Subject "CN=ARNA-Tech20" -KeyUsage DigitalSignature `
+            -FriendlyName "ArnaSX Xbox test key" -CertStoreLocation "Cert:\CurrentUser\My" -NotAfter (Get-Date).AddYears(5) `
+            -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
+          $password = [guid]::NewGuid().ToString("N")
+          echo "::add-mask::$password"
+          Export-PfxCertificate -Cert $cert -FilePath "pcsx2-uwp\ArnaSX_TestKey.pfx" `
+            -Password (ConvertTo-SecureString $password -AsPlainText -Force) | Out-Null
+          echo "PFX_PASSWORD=$password" >> $env:GITHUB_ENV
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Setup NuGet
+        uses: NuGet/setup-nuget@v2
+
+      - name: Download Patches
+        shell: bash
+        run: |
+          curl -fL --retry 5 -o bin/resources/patches.zip https://github.com/PCSX2/pcsx2_patches/releases/latest/download/patches.zip
+          ls -l bin/resources/patches.zip
+
+      - name: Cache Dependencies
+        id: cache-deps
+        uses: actions/cache@v5
+        with:
+          path: deps
+          key: xbox deps ${{ hashFiles('.github/workflows/scripts/uwp/build-dependencies-uwp.bat', '.github/workflows/scripts/common/*.patch') }}
+
+      - name: Build Dependencies
+        if: steps.cache-deps.outputs.cache-hit != 'true'
+        env:
+          DEBUG: 0
+        run: .github/workflows/scripts/uwp/build-dependencies-uwp.bat
+
+      - name: Restore NuGet Packages
+        run: nuget restore PCSX2_qt.sln
+
+      - name: Build
+        shell: cmd
+        run: |
+          msbuild "PCSX2_qt.sln" /m /v:m /p:PlatformToolset=v145 /p:Configuration="Release AVX2" /p:Platform="x64" /t:restore,build /p:RestorePackagesConfig=true /p:PackageCertificatePassword="%PFX_PASSWORD%" /p:PackageCertificateThumbprint=""
+
+      - name: Package
+        shell: pwsh
+        run: |
+          Get-ChildItem AppPackages -Recurse -File | Select-Object FullName, Length | Format-Table -AutoSize -Wrap
+          $bundle = Get-ChildItem AppPackages -Recurse -File -Include *.msixbundle, *.appxbundle | Select-Object -First 1
+          if (-not $bundle) { throw "no bundle was made" }
+          $out = New-Item -ItemType Directory -Force -Path "out\ArnaSX-Xbox"
+          Copy-Item $bundle.FullName (Join-Path $out ("ArnaSX-Xbox" + $bundle.Extension))
+          $deps = Get-ChildItem $bundle.Directory -Recurse -File | Where-Object { $_.Directory.Name -eq "x64" -and $_.Extension -in ".appx", ".msix" }
+          if (-not $deps) { throw "no dependencies were found" }
+          New-Item -ItemType Directory -Force -Path "$out\Dependencies" | Out-Null
+          $deps | ForEach-Object { Copy-Item $_.FullName "$out\Dependencies" }
+          $signature = Get-AuthenticodeSignature (Get-ChildItem $out -File | Select-Object -First 1).FullName
+          Write-Host "Signer: $($signature.SignerCertificate.Subject) / $($signature.Status)"
+          if ($signature.SignerCertificate.Subject -ne "CN=ARNA-Tech20") { throw "the package is not signed as expected" }
+          Copy-Item COPYING.GPLv3 "$out\COPYING.GPLv3.txt"
+          Copy-Item XBOX.md "$out\BACA-SAYA.txt"
+          Compress-Archive -Path $out -DestinationPath ArnaSX-xbox-series-x64.zip
+          Get-ChildItem $out -Recurse -File | Select-Object FullName, Length | Format-Table -AutoSize -Wrap
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: ArnaSX-xbox-series-x64
+          path: ArnaSX-xbox-series-x64.zip
+
+      - name: Publish prerelease
+        uses: softprops/action-gh-release@v3
+        with:
+          token: ${{ secrets.RELEASE_TOKEN || github.token }}
+          tag_name: xbox-v${{ env.APP_VERSION }}
+          target_commitish: ${{ github.sha }}
+          name: ArnaSX Xbox v${{ env.APP_VERSION }} (percubaan)
+          prerelease: true
+          make_latest: false
+          files: ArnaSX-xbox-series-x64.zip
+          body_path: XBOX.md

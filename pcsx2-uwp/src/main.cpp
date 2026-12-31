@@ -99,9 +99,13 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView>
 					std::string argVal = winrt::to_string(arg.Value());
 
 					// Strip the executable from the cmd argument.
-					if (argVal.rfind("xbsx2.exe", 0) == 0)
+					for (const std::string_view exe : {"arnasx.exe", "xbsx2.exe"})
 					{
-						argVal = argVal.substr(10, argVal.length());
+						if (argVal.rfind(exe, 0) == 0)
+						{
+							argVal.erase(0, exe.size());
+							break;
+						}
 					}
 
 					std::istringstream iss(argVal);

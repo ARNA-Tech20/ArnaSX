@@ -11,6 +11,8 @@
 
 #ifdef WINRT_XBOX
 #include "pcsx2-uwp/src/UWPUtils.h"
+#include <winrt/Windows.System.h>
+#include <algorithm>
 #endif
 
 #include <mmsystem.h>
@@ -69,6 +71,20 @@ u64 GetAvailablePhysicalMemory()
 	MEMORYSTATUSEX status;
 	status.dwLength = sizeof(status);
 	GlobalMemoryStatusEx(&status);
+#ifdef WINRT_XBOX
+	// ArnaSX: the console ends an app that passes its own limit (1 GB as an app, 5 GB as a game),
+	// however much memory is free. Needs proper testing on a console.
+	try
+	{
+		using winrt::Windows::System::MemoryManager;
+		const u64 limit = MemoryManager::AppMemoryUsageLimit();
+		const u64 usage = MemoryManager::AppMemoryUsage();
+		return std::min<u64>(status.ullAvailPhys, (limit > usage) ? (limit - usage) : 0);
+	}
+	catch (const winrt::hresult_error&)
+	{
+	}
+#endif
 	return status.ullAvailPhys;
 }
 
